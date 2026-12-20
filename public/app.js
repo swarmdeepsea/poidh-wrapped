@@ -582,7 +582,7 @@ function buildWrapSlides(w) {
         <div class="photo"><div class="slide-photo-pad">
           <div>
             <span class="kicker yellow">poidh Wrapped 2026</span>
-            <div class="slide-title" style="color:var(--paper)${name.length > 11 ? `;font-size:${name.length > 16 ? 26 : 32}px` : ''}">${esc(name)}'s 2026, developed.</div>
+            <div class="slide-title" style="color:var(--paper)${name.length > 8 ? `;font-size:${Math.max(18, Math.min(40, Math.floor(370 / (name.length + 2))))}px;overflow-wrap:normal` : ''}">${esc(name)}'s 2026, developed.</div>
           </div>
           <div class="blank-frame">
             <div>
@@ -631,7 +631,7 @@ function buildWrapSlides(w) {
         <span class="kicker yellow">poidh Wrapped 2026</span>
         <div class="cover-row" style="margin-top:14px">
           <div style="min-width:0">
-            <div class="slide-title" style="color:var(--paper)${name.length > 11 ? `;font-size:${name.length > 16 ? 26 : 32}px` : ''}">${esc(name)}'s 2026, developed.</div>
+            <div class="slide-title" style="color:var(--paper)${name.length > 8 ? `;font-size:${Math.max(18, Math.min(40, Math.floor(370 / (name.length + 2))))}px;overflow-wrap:normal` : ''}">${esc(name)}'s 2026, developed.</div>
             <p class="slide-sub" style="color:var(--paper2)">A year of pics or it didn't happen, now in print.</p>
           </div>
           ${pfp ? `<div class="print pfp-print"><div class="photo"><img class="cover" src="/img?u=${encodeURIComponent(pfp)}" alt="Profile picture for ${esc(name)}" loading="eager" decoding="async" referrerpolicy="no-referrer"></div><div class="caption">${esc(name)}</div></div>` : ''}
