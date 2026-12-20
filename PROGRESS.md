@@ -4,7 +4,7 @@ Bounty: https://poidh.xyz/base/bounty/1592
 
 | Field | Value |
 |---|---|
-| Phase | 6 — verify, final review, polish |
+| Phase | Done — shipped and verified live |
 | Live URL | https://poidh-wrapped.fly.dev |
 | Repo URL | https://github.com/swarmdeepsea/poidh-wrapped |
 | Blockers | none (safwaan-guard: 4 push/deploy per hour, so pushes are batched) |
@@ -30,9 +30,15 @@ Bounty: https://poidh.xyz/base/bounty/1592
 | 6 | Full repo review: money math, 2026 window, URL offsets, indexer idempotency, SSRF/XSS, memory | muse-wonder-full-1.0 | High value: 45 findings in muse/REVIEW.md, ~20 fixed directly, all verified by me with smoke tests. Fixes: a `$&` replacement injection in page(), /img SSRF (manual redirects + DNS private-IP check), streaming size caps, an ENS 500, claim double-count paths, the "biggest win" tile never rendering, and cache caps for 256MB. |
 | 7 | Final review with REAL outputs attached (live /api/all + 5 wallet wraps + npm run check output) to hunt wrong numbers | muse-wonder-full-1.0 | Verified every total reconciles: per-chain sums, payout + fee = gross at 2.5%, leaderboards = per-wallet wraps, ids/URLs. Fixed 3 bugs: cancelled-bounty claims were unbucketed (17/86 didn't add up), "Whale" was unreachable behind "First Timer", and months a11y used the wrong noun. Updated METHOD.md. muse/FINAL-REVIEW.md |
 
+## Ship notes (Dec 20, 14:40 IST)
+- Live checks passed: `/`, `/all`, `/w/<addr>` (crawler UA gets og/twitter/fc:miniapp + fc:frame meta pointing at the wallet's own 1200x630 / 1200x800 PNGs), `/c/a/b`, ENS (`vitalik.eth` resolves server-side), `/og/<addr>.png` 1200x630, `-sq` 1080x1080, `-3x2` 1200x800, `/og/compare/...`, `/api/*` 404s, `/img` blocks private hosts.
+- Perf fix after the first live test: the native resvg addon pushed RSS to ~400MB on a 256MB machine, so the machine was health-flapping. Switched to resvg-wasm, pre-rendered the site/all cards at build, added 512MB swap, and split the poidh queue into two lanes (visitor > enrichment). Live RSS is now 119-156MB. Cold boot from auto-stop is ~6s for the first page; wallet cards take 2-9s on first render (poidh API), then they're cached.
+- Muse: 7 substantive runs + 1 smoke test, all on muse-wonder-full-1.0. No quota issues (`muse usage` reported no data).
+- Screenshots: shots/ (home, all, kenny wrap, swiftbotlab wrap, compare, quiet year at 1440 and 390; PNG cards: wrap-all-1200x630.png, wrap-kenny-1200x630.png, wrap-kenny-1080x1080.png, wrap-swiftbotlab-1200x630.png, site-og-1200x630.png).
+
 ## Example wallets (real 2026 activity)
 - Prolific creator: `0x10fc964ef70c8467cd8c53e9ed9347422adf96a8` (@kenny): 213 bounties created in 2026, 1.47 ETH put in, 54 claims. https://poidh-wrapped.fly.dev/w/0x10fc964ef70c8467cd8c53e9ed9347422adf96a8
-- Prolific claimer: `0x2481e29895b43e87e547a50fb0bb5aa1e70585eb` (@swiftbotlab): 17 wins from 86 claims. https://poidh-wrapped.fly.dev/w/0x2481e29895b43e87e547a50fb0bb5aa1e70585eb
+- Prolific claimer: `0x2481e29895b43e87e547a50fb0bb5aa1e70585eb` (@swiftbotlab): 17 wins from 85 visible claims, 0.0822 ETH earned (net). https://poidh-wrapped.fly.dev/w/0x2481e29895b43e87e547a50fb0bb5aa1e70585eb
 - Big funder: `0x4200ac338555e25b20c8fe82ac02a5c8d4e5a5b4`: ~3.04 ETH into 275 bounties (113 created). https://poidh-wrapped.fly.dev/w/0x4200ac338555e25b20c8fe82ac02a5c8d4e5a5b4
 - ENS demo: `vitalik.eth` funded 1 ETH into mainnet bounty #31.
 
