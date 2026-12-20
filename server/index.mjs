@@ -60,12 +60,12 @@ async function indexChainFrom(c) {
   }
   const st = await indexChain(c, DATA, (m) => console.log(m));
   // keep poidh.xyz visibility/status fresh for new and open bounties (polite: capped per refresh)
-  await enrichChain(st, { budget: 120, log: (m) => console.log(m) }).catch((e) => console.error(`enrich ${c.slug}: ${e.message}`));
+  await enrichChain(st, { budget: 40, maxAgeSec: 6 * 3600, log: (m) => console.log(m) }).catch((e) => console.error(`enrich ${c.slug}: ${e.message}`));
   save(DATA, st);
   return st;
 }
 if (process.env.NO_REFRESH !== '1') {
-  setTimeout(refresh, 2_000);
+  setTimeout(refresh, 15_000); // after warm-up renders, so the first visitors aren't competing with it
   setInterval(refresh, 60 * 60_000);
 }
 
@@ -372,8 +372,9 @@ app.notFound((c) => (c.req.path.startsWith('/api/') || c.req.path.startsWith('/o
 
 // warm the site-wide share images so the first crawler doesn't wait on satori
 setTimeout(async () => {
-  for (const [k, W, H] of [['site', 1200, 630], ['site-3x2', 1200, 800]]) await png(k, () => renderPng(siteCard({ W, H }), W, H)).catch(() => {});
-  for (const [k, W, H] of [['all', 1200, 630], ['all-3x2', 1200, 800]]) await png(k, () => renderPng(allCard(getAll(), { W, H }), W, H)).catch(() => {});
+  const yieldLoop = () => new Promise((r) => setTimeout(r, 250)); // let health checks and requests through between renders
+  for (const [k, W, H] of [['site', 1200, 630], ['site-3x2', 1200, 800]]) { await png(k, () => renderPng(siteCard({ W, H }), W, H)).catch(() => {}); await yieldLoop(); }
+  for (const [k, W, H] of [['all', 1200, 630], ['all-3x2', 1200, 800]]) { await png(k, () => renderPng(allCard(getAll(), { W, H }), W, H)).catch(() => {}); await yieldLoop(); }
 }, 500);
 
 serve({ fetch: app.fetch, port: PORT, hostname: '0.0.0.0' }, (i) => console.log(`poidh-wrapped on :${i.port} (origin ${ORIGIN})`));
