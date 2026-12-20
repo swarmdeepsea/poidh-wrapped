@@ -29,6 +29,7 @@ Bounty: https://poidh.xyz/base/bounty/1592
 | 5 | Design + bug pass with 4 screenshots attached (--image): 12 numbered issues | muse-wonder-full-1.0 | Fixed 11/12 and found the real cause of the blank slide (slide removal desynced the progress segments). I fixed the rest: a flex rule squeezing the pfp, money tiles, share grid, and the image proxy for IPFS CORP + metadata JSON. |
 | 6 | Full repo review: money math, 2026 window, URL offsets, indexer idempotency, SSRF/XSS, memory | muse-wonder-full-1.0 | High value: 45 findings in muse/REVIEW.md, ~20 fixed directly, all verified by me with smoke tests. Fixes: a `$&` replacement injection in page(), /img SSRF (manual redirects + DNS private-IP check), streaming size caps, an ENS 500, claim double-count paths, the "biggest win" tile never rendering, and cache caps for 256MB. |
 | 7 | Final review with REAL outputs attached (live /api/all + 5 wallet wraps + npm run check output) to hunt wrong numbers | muse-wonder-full-1.0 | Verified every total reconciles: per-chain sums, payout + fee = gross at 2.5%, leaderboards = per-wallet wraps, ids/URLs. Fixed 3 bugs: cancelled-bounty claims were unbucketed (17/86 didn't add up), "Whale" was unreachable behind "First Timer", and months a11y used the wrong noun. Updated METHOD.md. muse/FINAL-REVIEW.md |
+| 8 | Final-review fix pass (frontend): role-aware share text, cover headline from wrap.headline, rank stamp, slide fitting for 1440x760 / 1366x650 / 1470x778 / 390x844, leaderboard names, pluralisation, proof-image preload | muse-wonder-full-1.0 | Good: all 6 items done against the new API fields; verified with Playwright at the 4 viewports. I fixed creator share text (it used created-only ETH 1.11 instead of the 1.47 headline), made the contact sheet skip dead upstream images, and stopped the share-card preview cropping. |
 
 ## Ship notes (Dec 20, 14:40 IST)
 - Live checks passed: `/`, `/all`, `/w/<addr>` (crawler UA gets og/twitter/fc:miniapp + fc:frame meta pointing at the wallet's own 1200x630 / 1200x800 PNGs), `/c/a/b`, ENS (`vitalik.eth` resolves server-side), `/og/<addr>.png` 1200x630, `-sq` 1080x1080, `-3x2` 1200x800, `/og/compare/...`, `/api/*` 404s, `/img` blocks private hosts.
@@ -58,3 +59,11 @@ Claims are those visible on poidh.xyz (it hides 319 banned/spam claims). ETH pos
 - poidh.xyz profile totals are gross and all-time, so they will differ from our net 2026 numbers by design.
 - Proof images load through our /img proxy (IPFS gateways send CORP same-origin). Large images (~600KB) load a beat later on the contact sheet.
 - No rate limiting on the API beyond caches and the serial poidh queue.
+
+## Final-review fixes (Dec 20, round 2)
+- Share text by role (claimer: wins + ETH earned; creator: bounties posted + ETH put up; funder: backed N with ETH), plus "Top X% of 1,657 wallets". No more "0 wins, 0 ETH".
+- Share card: no duplicate of the hero stat (tiles skip it and prefer non-zero values), percentile tile, polaroid no longer overlaps the footer; square version checked.
+- Slides fit 1440x760, 1366x650, 1470x778 and 390x844 (clamp/vh sizing). The share slide's lower buttons scroll inside the print below ~700px tall.
+- /all leaderboards show ENS or poidh @handles (data/names.json, refreshed hourly in the background; a small slur blocklist falls back to the short address). Pluralisation fixed.
+- One "bounties backed" definition everywhere (@kenny: 314 on both). The @kenny 50 vs 52 claim mismatch was poidh labelling seam bounties #986/#180 as v2; now 52/52 with no cross-check mismatches. @swiftbotlab is 85 everywhere.
+- Won-claim proof images are preloaded when the wrap renders; the contact sheet over-fetches and hides dead upstream images.

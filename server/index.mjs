@@ -13,6 +13,7 @@ import { normalize } from 'viem/ens';
 import { CHAIN_LIST, BOUNTY_URL } from '../lib/config.mjs';
 import { indexChain, loadState, save } from '../lib/indexer.mjs';
 import { enrichChain } from '../lib/enrich.mjs';
+import { loadNames, resolveNames, withNames } from '../lib/names.mjs';
 import { accountData } from '../lib/poidh.mjs';
 import { buildWrap, buildAll } from '../lib/wrap.mjs';
 import { wrapCard, allCard, siteCard, compareCard, renderPng, short, fmtEth } from '../lib/og.mjs';
@@ -48,6 +49,7 @@ async function refresh() {
     stateVersion++;
     wrapCache.clear();
     allCache = null;
+    refreshNames();
   } finally {
     refreshing = false;
   }
@@ -119,12 +121,26 @@ async function buildWrapFresh(address, ensName) {
   // Official per-wallet JSON from poidh.xyz; fall back to the onchain index alone if it is slow or down.
   const account = await Promise.race([accountData(address).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8_000))]);
   const wrap = buildWrap({ address, ens: ensName, account, states });
+  // "Top X% of N wallets" by 2026 activity (creates + joins + claims + wins), against the index-wide distribution
+  const scores = getAll().activityScores || [];
+  if (wrap.actions > 0 && scores.length) {
+    let above = 0;
+    while (above < scores.length && scores[above] > wrap.actions) above++;
+    wrap.rank = { pct: Math.max(1, Math.ceil(((above + 1) / scores.length) * 100)), of: scores.length, by: 'activity' };
+  } else wrap.rank = null;
   if (wrapCache.has(address)) wrapCache.delete(address);
   wrapCache.set(address, { at: Date.now(), wrap, partial: !account }); // index-only fallback: retry poidh soon
   while (wrapCache.size > 500) wrapCache.delete(wrapCache.keys().next().value);
   return wrap;
 }
 let allCache = null;
+loadNames(DATA, SEED);
+const reverseEns = (a) => Promise.race([ens.getEnsName({ address: getAddress(a) }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]);
+async function refreshNames() {
+  const a = getAll();
+  const addrs = [...new Set([...(a.topCreators || []), ...(a.topClaimers || []), ...(a.topFunders || [])].map((r) => r.address))];
+  await resolveNames(addrs, { ensName: reverseEns }).catch((e) => console.error(`names: ${e.message}`));
+}
 const getAll = () => (allCache ??= buildAll(states));
 
 // ---------- PNG cache ----------
@@ -210,7 +226,7 @@ app.get('/api/wrap/:q', async (c) => {
   const wrap = await getWrap(r.address, r.ens);
   return c.json(wrap, 200, { 'cache-control': 'public, max-age=120' });
 });
-app.get('/api/all', (c) => c.json(getAll(), 200, { 'cache-control': 'public, max-age=300' }));
+app.get('/api/all', (c) => c.json(withNames(getAll()), 200, { 'cache-control': 'public, max-age=300' }));
 app.get('/api/meta', (c) => c.json({ bounty: BOUNTY_URL, chains: Object.fromEntries(CHAIN_LIST.map((x) => [x.slug, { contract: x.contract, fromBlock: states[x.slug]?.fromBlock, toBlock: states[x.slug]?.toBlock, updatedAt: states[x.slug]?.updatedAt }])) }));
 
 // images

@@ -52,6 +52,15 @@ export function fmtEth(n) {
   return `${fmtEthNum(n)} ETH`;
 }
 
+export function plural(n, word, pluralWord) {
+  return Number(n) === 1 ? word : (pluralWord || `${word}s`);
+}
+
+export function fmtInt(n) {
+  const v = Number(n);
+  return Number.isFinite(v) ? v.toLocaleString('en-US') : String(n == null ? '0' : n);
+}
+
 /* Anton number with ETH as a small Space Mono suffix (items 8 & 10) */
 function ethBigHtml(n) {
   return `<span class="v-num">${esc(fmtEthNum(n))}</span><span class="v-eth">ETH</span>`;
@@ -148,11 +157,10 @@ function monthsChart(months, busiest, onPaper, noun = 'action') {
   const m = Array.isArray(months) && months.length === 12 ? months : Array(12).fill(0);
   const max = Math.max(1, ...m.map(Number));
   const busiestIdx = busiest && typeof busiest.month === 'number' ? busiest.month : m.indexOf(Math.max(...m.map(Number)));
-  const plural = noun === 'bounty' ? 'bounties' : `${noun}s`;
   const bars = m.map((c, i) => {
     const n = Number(c) || 0;
     const h = Math.max(3, Math.round((n / max) * 100));
-    const label = `${MONTH_SHORT[i]}: ${n} ${n === 1 ? noun : plural}`;
+    const label = `${MONTH_SHORT[i]}: ${n} ${plural(n, noun, noun === 'bounty' ? 'bounties' : undefined)}`;
     const isBusiest = i === busiestIdx && n > 0;
     return `<div class="bar-col">
       <span class="count${isBusiest ? ' busiest-count' : ''}" aria-hidden="true">${n || ''}</span>
@@ -171,11 +179,96 @@ function monthsChart(months, busiest, onPaper, noun = 'action') {
 
 function shareSlug(w) { return encodeURIComponent(w.ens || w.address || ''); }
 
+/* Dominant role: server wrap.role wins, then headline kind, then old-API inference */
+function inferRole(w) {
+  if (!w) return 'quiet';
+  if (w.role) return w.role;
+  if (w.quiet) return 'quiet';
+  const kind = w.headline && w.headline.kind;
+  if (kind === 'quiet') return 'quiet';
+  if (kind === 'earned' || kind === 'claims') return 'claimer';
+  const earned = Number(w.eth && w.eth.earned) || 0;
+  const putIn = Number(w.eth && w.eth.contributed) || 0;
+  const createdN = (w.created && Number(w.created.count)) || 0;
+  const fundedN = (w.funded && Number(w.funded.count)) || 0;
+  if (kind === 'contributed') return createdN > 0 && (fundedN === 0 || Number(w.created.eth) >= Number(w.funded && w.funded.eth)) ? 'creator' : 'funder';
+  if (earned > 0 && earned >= putIn) return 'claimer';
+  if (putIn > 0) return createdN > 0 && (fundedN === 0 || Number(w.created.eth) >= Number(w.funded && w.funded.eth)) ? 'creator' : 'funder';
+  if (w.claims && Number(w.claims.submitted) > 0) return 'claimer';
+  if (createdN > 0) return 'creator';
+  if (fundedN > 0) return 'funder';
+  return 'quiet';
+}
+
+/* Bounties this wallet has ETH in (server wrap.backed; fallback = funded count) */
+function backedCount(w) {
+  if (w && Number.isFinite(Number(w.backed)) && w.backed != null) return Number(w.backed);
+  return (w && w.funded && Number(w.funded.count)) || 0;
+}
+
+function rankText(w) {
+  const r = w && w.rank;
+  if (!r || !(Number(r.pct) > 0)) return '';
+  return Number(r.of) > 0 ? `Top ${Number(r.pct)}% of ${fmtInt(r.of)} ${plural(r.of, 'wallet')}` : `Top ${Number(r.pct)}%`;
+}
+
+function rankStampHtml(w) {
+  const r = w && w.rank;
+  if (!r || !(Number(r.pct) > 0)) return '';
+  const label = Number(r.of) > 0 ? `TOP ${Number(r.pct)}% OF ${fmtInt(r.of)} ${plural(r.of, 'wallet').toUpperCase()}` : `TOP ${Number(r.pct)}%`;
+  return `<span class="rank-stamp">${esc(label)}</span>`;
+}
+
+/* Headline as a plain-text clause, e.g. "0.0822 ETH earned" — never a zero stat */
+function headlineClause(w) {
+  const h = w && w.headline;
+  if (!h || h.big == null) return '';
+  const big = String(h.big).trim();
+  if (!big || Number(big.replace(/,/g, '')) === 0) return '';
+  const amount = h.unit ? `${big} ${h.unit}` : big;
+  return h.label ? `${amount} ${h.label}` : amount;
+}
+
 function shareText(w) {
-  const won = w.claims ? w.claims.won : 0;
-  const earned = w.eth ? fmtEth(w.eth.earned) : '0 ETH';
-  if (w.quiet) return 'My poidh Wrapped 2026: a quiet year. 2027 is unexposed film. pics or it didn\'t happen 📸';
-  return `My poidh Wrapped 2026: ${won} win${won === 1 ? '' : 's'}, ${earned} earned. pics or it didn't happen 📸`;
+  const role = inferRole(w);
+  const rank = rankText(w);
+  const rankSuffix = rank ? ` · ${rank}` : '';
+  if (w.quiet || role === 'quiet') {
+    return `My poidh Wrapped 2026: a quiet year${rankSuffix}. 2027 is unexposed film. pics or it didn't happen 📸`;
+  }
+  const won = (w.claims && Number(w.claims.won)) || 0;
+  const submitted = (w.claims && Number(w.claims.submitted)) || 0;
+  const earned = Number(w.eth && w.eth.earned) || 0;
+  const contributed = Number(w.eth && w.eth.contributed) || 0;
+  const createdN = (w.created && Number(w.created.count)) || 0;
+  const createdEth = Number(w.created && w.created.eth) || 0;
+  const fundedEth = Number(w.funded && w.funded.eth) || 0;
+  const backed = backedCount(w);
+  const clauses = [];
+  if (role === 'creator') {
+    if (createdN > 0) clauses.push(`${fmtInt(createdN)} ${plural(createdN, 'bounty', 'bounties')} posted`);
+    // same figure as the cover/share card headline (all ETH the wallet put in)
+    const putUp = contributed > 0 ? contributed : createdEth;
+    if (w.headline && w.headline.unit === 'ETH' && w.headline.big) clauses.push(`${w.headline.big} ETH put up`);
+    else if (putUp > 0) clauses.push(`${fmtEth(putUp)} put up`);
+  } else if (role === 'funder') {
+    const eth = fundedEth > 0 ? fundedEth : contributed;
+    if (backed > 0 && eth > 0) clauses.push(`backed ${fmtInt(backed)} ${plural(backed, 'bounty', 'bounties')} with ${fmtEth(eth)}`);
+    else if (backed > 0) clauses.push(`backed ${fmtInt(backed)} ${plural(backed, 'bounty', 'bounties')}`);
+    else if (eth > 0) clauses.push(`${fmtEth(eth)} put up`);
+  } else { /* claimer (and any unknown role with claim activity) */
+    if (won > 0) clauses.push(`${fmtInt(won)} ${plural(won, 'win')}`);
+    if (earned > 0) clauses.push(`${fmtEth(earned)} earned`);
+    if (!clauses.length && submitted > 0) clauses.push(`${fmtInt(submitted)} ${plural(submitted, 'claim')} submitted`);
+  }
+  if (!clauses.length) {
+    const hc = headlineClause(w);
+    if (hc) clauses.push(hc);
+  }
+  if (!clauses.length) {
+    return `My poidh Wrapped 2026: a quiet year${rankSuffix}. 2027 is unexposed film. pics or it didn't happen 📸`;
+  }
+  return `My poidh Wrapped 2026: ${clauses.join(', ')}${rankSuffix}. pics or it didn't happen 📸`;
 }
 
 function shareActionsHtml(w, isAll) {
@@ -559,6 +652,53 @@ function slideShell(photoCls, inner, caption, scroll) {
 
 /* ---------- wrap slides ---------- */
 
+/* Winning-proof pics for the contact sheet (best proof excluded), best first */
+function contactSheetWins(w) {
+  const fun = (w && w.fun) || {};
+  return ((w && w.claims && w.claims.items) || [])
+    .filter((c) => c.status === 'won' && safeUrl(c.img) && c.img !== (fun.bestProof && fun.bestProof.img))
+    .sort((a, b) => (Number(b.payoutEth) || 0) - (Number(a.payoutEth) || 0))
+    .slice(0, 10); /* over-fetch: some proof URLs are dead upstream; the sheet shows the first 6 that develop */
+}
+
+/* Contact sheet: hide frames whose image is dead, show the first 6 live ones, renumber, fix the count. */
+window.__poidhSheet = function (img) {
+  const sheet = img.closest('.contact-sheet');
+  img.closest('.cs-frame')?.classList.add('dead');
+  if (!sheet) return;
+  const live = [...sheet.querySelectorAll('.cs-frame')].filter((f) => !f.classList.contains('dead'));
+  live.forEach((f, i) => {
+    f.classList.toggle('over', i >= 6);
+    const n = f.querySelector('.csh-num');
+    if (n) n.textContent = `${String(i + 1).padStart(2, '0')}A`;
+  });
+  const shown = Math.min(6, live.length);
+  const h = sheet.parentElement?.querySelector('.slide-title');
+  if (h) h.textContent = `${shown} more ${shown === 1 ? 'pic' : 'pics'} that got paid`;
+};
+
+/* Warm the cache for best-proof + contact-sheet pics as soon as a wrap renders,
+   so those slides aren't blank by the time they become visible. Same /img URLs as the <img>s. */
+let proofPreloads = [];
+function preloadProofImages(w) {
+  if (!w || w.quiet) return;
+  const fun = w.fun || {};
+  const urls = [];
+  const best = fun.bestProof ? safeUrl(fun.bestProof.img) : null;
+  if (best) urls.push(`/img?u=${encodeURIComponent(best)}`);
+  for (const c of contactSheetWins(w)) {
+    const u = safeUrl(c.img);
+    if (u) urls.push(`/img?u=${encodeURIComponent(u)}`);
+  }
+  proofPreloads = [...new Set(urls)].map((src, i) => {
+    const im = new Image();
+    im.decoding = 'async';
+    if (i === 0 && 'fetchPriority' in im) im.fetchPriority = 'high';
+    im.src = src;
+    return im;
+  });
+}
+
 function activeChains(w) {
   const out = [];
   if (w.chains) {
@@ -616,14 +756,25 @@ function buildWrapSlides(w) {
   const pfp = safeUrl(w.profile && w.profile.pfp);
   const chains = activeChains(w);
   const personalityName = (fun.personality && fun.personality.name) || '';
-  /* headline stat: biggest of ETH earned / ETH put in, else claims, else bounties */
+  /* headline stat: server wrap.headline (same stat as share card/text), else legacy fallback */
   const earned = Number(w.eth && w.eth.earned) || 0;
   const putIn = Number(w.eth && w.eth.contributed) || 0;
   let coverStat = '';
-  if (earned > 0 && earned >= putIn) coverStat = `<div class="cover-stat"><div class="cs-num">${ethBigHtml(earned)}</div><div class="cs-label">ETH earned from proof</div></div>`;
+  const hl = w.headline;
+  const hlBig = hl && hl.big != null ? String(hl.big).trim() : '';
+  if (hl && hlBig && Number(hlBig.replace(/,/g, '')) !== 0 && hl.kind !== 'quiet') {
+    const hlLabel = hl.label || (hl.kind === 'earned' ? 'ETH earned from proof' : hl.kind === 'contributed' ? 'ETH put on the line' : hl.kind === 'claims' ? 'claims submitted' : '');
+    const hlNum = hl.unit === 'ETH'
+      ? `<span class="v-num">${esc(hlBig)}</span><span class="v-eth">ETH</span>`
+      : hl.unit
+        ? `<span class="v-num">${esc(hlBig)}</span><span class="v-eth">${esc(hl.unit)}</span>`
+        : `<span class="v-num">${esc(hlBig)}</span>`;
+    coverStat = `<div class="cover-stat"><div class="cs-num">${hlNum}</div>${hlLabel ? `<div class="cs-label">${esc(hlLabel)}</div>` : ''}</div>`;
+  } else if (earned > 0 && earned >= putIn) coverStat = `<div class="cover-stat"><div class="cs-num">${ethBigHtml(earned)}</div><div class="cs-label">ETH earned from proof</div></div>`;
   else if (putIn > 0) coverStat = `<div class="cover-stat"><div class="cs-num">${ethBigHtml(putIn)}</div><div class="cs-label">ETH put on the line</div></div>`;
-  else if (w.claims && w.claims.submitted > 0) coverStat = `<div class="cover-stat"><div class="cs-num"><span class="v-num">${esc(w.claims.submitted)}</span></div><div class="cs-label">claims submitted</div></div>`;
-  else if (w.created && w.created.count > 0) coverStat = `<div class="cover-stat"><div class="cs-num"><span class="v-num">${esc(w.created.count)}</span></div><div class="cs-label">bounties posted</div></div>`;
+  else if (w.claims && w.claims.submitted > 0) coverStat = `<div class="cover-stat"><div class="cs-num"><span class="v-num">${esc(w.claims.submitted)}</span></div><div class="cs-label">${esc(plural(w.claims.submitted, 'claim'))} submitted</div></div>`;
+  else if (w.created && w.created.count > 0) coverStat = `<div class="cover-stat"><div class="cs-num"><span class="v-num">${esc(w.created.count)}</span></div><div class="cs-label">${esc(plural(w.created.count, 'bounty', 'bounties'))} posted</div></div>`;
+  const coverRank = rankStampHtml(w);
   slides.push({
     id: 'cover', label: 'Cover',
     html: slideShell('', `
@@ -642,6 +793,7 @@ function buildWrapSlides(w) {
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${chains.map((c) => `<span class="badge ${c === 'base' ? 'yellow' : ''}">${esc(CHAIN_NAMES[c])}</span>`).join('') || '<span class="badge">2026</span>'}
         </div>
+        ${coverRank ? `<div class="rank-line">${coverRank}</div>` : ''}
         ${w.claims && w.claims.won > 0 ? `<div style="margin-top:18px">${stamp('PROOF ✓', 'big')}</div>` : ''}
       </div>`, `${name}, 2026`),
   });
@@ -686,7 +838,7 @@ function buildWrapSlides(w) {
         <div data-no-nav>
           <span class="kicker yellow">Claims submitted</span>
           <div class="fraction" style="color:var(--paper)">${esc(w.claims.won)}<span class="den">/${esc(w.claims.submitted)}</span></div>
-          <p class="slide-sub" style="color:var(--paper2)">${esc(rate)}% win rate · ${esc(w.claims.pending || 0)} pending · ${esc(w.claims.notSelected || 0)} not selected${w.claims.bountyCancelled ? ` · ${esc(w.claims.bountyCancelled)} on cancelled bounties` : ''}</p>
+          <p class="slide-sub" style="color:var(--paper2)">${esc(rate)}% win rate · ${esc(w.claims.pending || 0)} pending · ${esc(w.claims.notSelected || 0)} not selected${w.claims.bountyCancelled ? ` · ${esc(w.claims.bountyCancelled)} on cancelled ${esc(plural(w.claims.bountyCancelled, 'bounty', 'bounties'))}` : ''}</p>
         </div>
         <div data-no-nav class="on-ink slide-sub">${wins.length ? receiptList(wins.slice(0, 4), claimReceipt) : '<p class="mono" style="font-size:13px;color:var(--paper2)">No wins yet. The next pic could be the one.</p>'}</div>`,
         w.claims.won > 0 ? 'proof, accepted. paid.' : 'pics submitted, verdict pending', true),
@@ -735,21 +887,18 @@ function buildWrapSlides(w) {
   }
 
   // 6b. Contact sheet: up to 6 winning proof pics (other than the best proof), each a receipt
-  const sheetWins = (w.claims.items || [])
-    .filter((c) => c.status === 'won' && safeUrl(c.img) && c.img !== (fun.bestProof && fun.bestProof.img))
-    .sort((a, b) => (Number(b.payoutEth) || 0) - (Number(a.payoutEth) || 0))
-    .slice(0, 6);
+  const sheetWins = contactSheetWins(w);
   if (sheetWins.length >= 2) {
     slides.push({
       id: 'contact-sheet', label: 'Contact sheet',
       html: slideShell('', `
         <div>
           <span class="kicker yellow">Contact sheet</span>
-          <h2 class="slide-title" style="color:var(--paper)">${sheetWins.length} more pics that got paid</h2>
+          <h2 class="slide-title" style="color:var(--paper)">${Math.min(6, sheetWins.length)} more ${esc(plural(Math.min(6, sheetWins.length), 'pic'))} that got paid</h2>
           <div class="contact-sheet" data-no-nav>
-            ${sheetWins.map((c, i) => `<a class="cs-frame" href="${esc(safeUrl(c.url) || '#')}" target="_blank" rel="noopener noreferrer" aria-label="${esc((c.title || c.bountyTitle || 'Winning proof') + ' on poidh')}">
+            ${sheetWins.map((c, i) => `<a class="cs-frame${i >= 6 ? ' over' : ''}" href="${esc(safeUrl(c.url) || '#')}" target="_blank" rel="noopener noreferrer" aria-label="${esc((c.title || c.bountyTitle || 'Winning proof') + ' on poidh')}">
               <span class="csh-num">${String(i + 1).padStart(2, '0')}A</span>
-              <img src="/img?u=${encodeURIComponent(safeUrl(c.img))}" alt="${esc(c.title || 'Winning proof')}" loading="lazy" decoding="async" onerror="if(!this.dataset.retry){this.dataset.retry=1;const u=this.src;setTimeout(()=>{this.src=u+'&r=1'},1500)}else{this.closest('.cs-frame').classList.add('dead')}">
+              <img src="/img?u=${encodeURIComponent(safeUrl(c.img))}" alt="${esc(c.title || 'Winning proof')}" loading="eager" decoding="async" referrerpolicy="no-referrer" onerror="if(!this.dataset.retry){this.dataset.retry=1;const u=this.src;setTimeout(()=>{this.src=u+'&r=1'},1500)}else{window.__poidhSheet(this)}">
               <span class="csh-cap">${esc(c.title || c.bountyTitle || '')}</span>
             </a>`).join('')}
           </div>
@@ -767,7 +916,7 @@ function buildWrapSlides(w) {
     funTiles.push({ vHtml: ethBigHtml(tileEth(biggestWinItem.payoutEth)), l: 'biggest win', url: biggestWinItem.url, cls: 'red' });
   }
   if (fun.busiestMonth && fun.busiestMonth.count > 0) {
-    funTiles.push({ v: fun.busiestMonth.name || MONTH_SHORT[fun.busiestMonth.month] || '', l: `busiest month · ${fun.busiestMonth.count} actions`, cls: '' });
+    funTiles.push({ v: fun.busiestMonth.name || MONTH_SHORT[fun.busiestMonth.month] || '', l: `busiest month · ${fun.busiestMonth.count} ${plural(fun.busiestMonth.count, 'action')}`, cls: '' });
   }
   if (fun.fastestAccept && fun.fastestAccept.human) {
     funTiles.push({ v: fun.fastestAccept.human, l: 'fastest acceptance', url: fun.fastestAccept.item && fun.fastestAccept.item.url, cls: '' });
@@ -819,7 +968,7 @@ function buildWrapSlides(w) {
           <span class="kicker yellow">Frame by frame</span>
           <div class="slide-title" style="color:var(--paper)">Your year on the strip</div>
           <div style="color:var(--paper)">${monthsChart(months, fun.busiestMonth, false)}</div>
-          ${fun.busiestMonth ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest: <strong style="color:var(--yellow)">${esc(tiedMonths(months, fun.busiestMonth))}</strong> with ${esc(fun.busiestMonth.count)} actions${tiedMonths(months, fun.busiestMonth).includes(' & ') ? ' each' : ''}.</p>` : ''}
+          ${fun.busiestMonth ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest: <strong style="color:var(--yellow)">${esc(tiedMonths(months, fun.busiestMonth))}</strong> with ${esc(fun.busiestMonth.count)} ${esc(plural(fun.busiestMonth.count, 'action'))}${tiedMonths(months, fun.busiestMonth).includes(' & ') ? ' each' : ''}.</p>` : ''}
         </div>
         <p class="mono" style="font-size:12px;color:var(--paper2)">Creates, funds, claims and wins — counted per month, UTC.</p>`,
         'twelve frames of 2026'),
@@ -833,10 +982,10 @@ function buildWrapSlides(w) {
       html: slideShell('photo-red', `
         <div>
           <span class="kicker" style="color:var(--yellow)">poidh personality</span>
-          <div class="slide-title" style="font-size:clamp(38px,10vw,58px)">${esc(fun.personality.name)}</div>
-          <p style="font-size:19px;max-width:26em">${esc(fun.personality.blurb || '')}</p>
+          <div class="slide-title" style="font-size:clamp(28px,min(9vw,7.5dvh),52px)">${esc(fun.personality.name)}</div>
+          <p style="font-size:clamp(15px,2.8dvh,19px);max-width:26em">${esc(fun.personality.blurb || '')}</p>
         </div>
-        <div>${stamp(fun.personality.name.toUpperCase(), 'big')}</div>`,
+        <div>${stamp(fun.personality.name.toUpperCase(), 'big')}${rankStampHtml(w) ? `<div class="rank-line">${rankStampHtml(w)}</div>` : ''}</div>`,
         'that\'s the verdict'),
     });
   }
@@ -878,9 +1027,15 @@ function wrapSummaryHtml(w) {
   const name = displayName(w);
   const cc = w.crossCheck || {};
   const mismatches = Array.isArray(cc.mismatches) ? cc.mismatches : [];
+  const backed = w.backed != null && Number.isFinite(Number(w.backed)) ? Number(w.backed) : null;
+  const rankLine = rankText(w);
+  const backedLine = backed != null || rankLine
+    ? `<p class="mono" style="font-size:13px;color:var(--faded)">${[backed != null ? `${fmtInt(backed)} ${plural(backed, 'bounty', 'bounties')} backed` : '', rankLine].filter(Boolean).join(' · ')}</p>`
+    : '';
   return `<div class="summary" id="summary">
     <span class="kicker red">The full proof sheet</span>
     <h2>${esc(name)}: all the receipts</h2>
+    ${backedLine}
     <p class="mono" style="font-size:13px;color:var(--faded)">Amounts are bounty pots unless marked as yours.</p>
 
     <section aria-label="Bounties created">
@@ -922,13 +1077,15 @@ function topListHtml(rows, kind) {
   const items = rows.map((r) => {
     const addr = r.address || '';
     const acct = `https://poidh.xyz/account/${encodeURIComponent(addr)}`;
+    const rowName = typeof r.name === 'string' && r.name.trim() ? r.name.trim() : null;
+    const label = rowName || shortAddr(addr);
     let right = '';
     if (kind === 'creators') right = `${esc(r.count)} · ${esc(fmtEth(r.eth))}`;
-    else if (kind === 'claimers') right = `${esc(r.wins)} wins/${esc(r.claims)} · ${esc(fmtEth(r.earned))}`;
-    else right = `${esc(fmtEth(r.eth))} · ${esc(r.bounties)} bounties`;
+    else if (kind === 'claimers') right = `${esc(r.wins)} ${esc(plural(r.wins, 'win'))}/${esc(r.claims)} · ${esc(fmtEth(r.earned))}`;
+    else right = `${esc(fmtEth(r.eth))} · ${esc(r.bounties)} ${esc(plural(r.bounties, 'bounty', 'bounties'))}`;
     return `<li class="receipt"><span class="receipt-plain">
-      <span class="r-top"><span class="r-title"><a href="${esc(acct)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(shortAddr(addr))} ↗</a></span><span class="r-amt">${right}</span></span>
-      <span class="r-meta"><a href="/w/${encodeURIComponent(addr)}">wrap ↗</a></span>
+      <span class="r-top"><span class="r-title"><a href="${esc(acct)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(label)} ↗</a></span><span class="r-amt">${right}</span></span>
+      <span class="r-meta">${rowName ? `<span>${esc(shortAddr(addr))}</span>` : ''}<a href="/w/${encodeURIComponent(addr)}">wrap ↗</a></span>
     </span></li>`;
   }).join('');
   return `<ul class="receipts">${items}</ul>`;
@@ -944,12 +1101,12 @@ function buildAllSlides(a) {
       <div>
         <span class="kicker yellow">All of poidh · 2026</span>
         <div class="big-num" style="color:var(--paper);margin-top:10px">${esc(t.bounties ?? 0)}</div>
-        <div class="slide-title" style="color:var(--paper)">bounties posted.</div>
-        <p class="marker" style="color:var(--yellow);font-size:22px;margin:6px 0 0">${esc(t.claims ?? 0)} pics submitted as proof</p>
+        <div class="slide-title" style="color:var(--paper)">${esc(plural(t.bounties ?? 0, 'bounty', 'bounties'))} posted.</div>
+        <p class="marker" style="color:var(--yellow);font-size:22px;margin:6px 0 0">${esc(t.claims ?? 0)} ${esc(plural(t.claims ?? 0, 'pic'))} submitted as proof</p>
       </div>
       <div class="stat-tiles">
-        <div class="tile"><span class="v">${esc(t.wallets ?? 0)}</span><span class="l">wallets showed up</span></div>
-        <div class="tile yellow"><span class="v">${esc(t.accepted ?? 0)}</span><span class="l">claims accepted</span></div>
+        <div class="tile"><span class="v">${esc(t.wallets ?? 0)}</span><span class="l">${esc(plural(t.wallets ?? 0, 'wallet'))} showed up</span></div>
+        <div class="tile yellow"><span class="v">${esc(t.accepted ?? 0)}</span><span class="l">${esc(plural(t.accepted ?? 0, 'claim'))} accepted</span></div>
       </div>`, 'everyone, 2026'),
   });
 
@@ -963,7 +1120,7 @@ function buildAllSlides(a) {
           <div class="tile yellow"><span class="v">${ethBigHtml(t.ethPosted)}</span><span class="l">posted</span></div>
           <div class="tile red"><span class="v">${ethBigHtml(t.ethPaid)}</span><span class="l">paid to winners</span></div>
           <div class="tile"><span class="v">${ethBigHtml(t.fees)}</span><span class="l">in poidh fees (2.5%)</span></div>
-          <div class="tile"><span class="v"><span class="v-num">${esc(t.cancelled ?? 0)}</span></span><span class="l">bounties cancelled</span></div>
+          <div class="tile"><span class="v"><span class="v-num">${esc(t.cancelled ?? 0)}</span></span><span class="l">${esc(plural(t.cancelled ?? 0, 'bounty', 'bounties'))} cancelled</span></div>
         </div>
       </div>
       <p class="mono" style="font-size:12px;color:var(--faded)">Paid is net to winners, after the fee. Posted includes top-ups.</p>`,
@@ -982,7 +1139,7 @@ function buildAllSlides(a) {
           ${chainOrder.filter((s) => pc[s]).map((s, i) => `
             <div class="tile ${i === 0 ? 'yellow' : ''}" style="margin-top:12px;transform:rotate(${i % 2 ? '.8deg' : '-.8deg'})">
               <span class="v">${esc(CHAIN_NAMES[s] || s)}</span>
-              <span class="l">${esc(pc[s].bounties)} bounties · ${esc(pc[s].claims)} claims · ${esc(fmtEth(pc[s].ethPosted))} posted</span>
+              <span class="l">${esc(pc[s].bounties)} ${esc(plural(pc[s].bounties, 'bounty', 'bounties'))} · ${esc(pc[s].claims)} ${esc(plural(pc[s].claims, 'claim'))} · ${esc(fmtEth(pc[s].ethPosted))} posted</span>
             </div>`).join('')}
         </div>
         <p class="mono" style="font-size:12px;color:var(--faded)">Same rules everywhere: pics or it didn't happen.</p>`,
@@ -999,7 +1156,7 @@ function buildAllSlides(a) {
           <span class="kicker yellow">Frame by frame</span>
           <div class="slide-title" style="color:var(--paper)">2026 on the strip</div>
           <div style="color:var(--paper)">${monthsChart(a.months, { month: busiest }, false, 'bounty')}</div>
-          ${a.busiestDay ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest day: <strong style="color:var(--yellow)">${esc(a.busiestDay.date)}</strong> · ${esc(a.busiestDay.count)} actions.</p>` : ''}
+          ${a.busiestDay ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest day: <strong style="color:var(--yellow)">${esc(a.busiestDay.date)}</strong> · ${esc(a.busiestDay.count)} ${esc(plural(a.busiestDay.count, 'action'))}.</p>` : ''}
         </div>
         <p class="mono" style="font-size:12px;color:var(--paper2)">Bounties created per month, all chains, UTC.</p>`,
         'the whole year, exposed'),
@@ -1021,7 +1178,7 @@ function buildAllSlides(a) {
           <div class="slide-title">${esc(label)}</div>
           ${topListHtml(rows.slice(0, 8), kind)}
         </div>
-        <p class="mono" style="font-size:12px;color:var(--faded)">Tap an address for their poidh account, or "wrap ↗" for their year.</p>`,
+        <p class="mono" style="font-size:12px;color:var(--faded)">Tap a name or address for their poidh account, or "wrap ↗" for their year.</p>`,
         caption, true),
     });
   }
@@ -1256,7 +1413,7 @@ function allSummaryHtml(a) {
   return `<div class="summary" id="summary">
     <span class="kicker red">The full proof sheet</span>
     <h2>All of poidh — the receipts</h2>
-    <p class="mono" style="font-size:13px;color:var(--faded)">${esc(t.bounties ?? 0)} bounties · ${esc(t.claims ?? 0)} claims · ${esc(fmtEth(t.ethPosted))} posted · ${esc(fmtEth(t.ethPaid))} paid.</p>
+    <p class="mono" style="font-size:13px;color:var(--faded)">${esc(t.bounties ?? 0)} ${esc(plural(t.bounties ?? 0, 'bounty', 'bounties'))} · ${esc(t.claims ?? 0)} ${esc(plural(t.claims ?? 0, 'claim'))} · ${esc(fmtEth(t.ethPosted))} posted · ${esc(fmtEth(t.ethPaid))} paid.</p>
 
     <section aria-label="Top creators">
       <h3>Top creators</h3>
@@ -1305,6 +1462,7 @@ async function fetchJson(url) {
 /* ---------- wrap page ---------- */
 
 function renderWrap(w) {
+  preloadProofImages(w);
   const name = displayName(w);
   setTitle(`${name}'s poidh Wrapped 2026`);
   if (storyCleanup) { storyCleanup(); storyCleanup = null; }

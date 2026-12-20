@@ -48,6 +48,17 @@ There are two sources, and the app uses both.
 | poidh personality | One archetype picked by documented thresholds in `pickPersonality()` (`lib/wrap.mjs`). |
 | All-poidh totals | The same rules over every wallet. ETH posted = sum of 2026 bounty pots, excluding cancelled bounties (they were refunded; on Ethereum three cancelled 3 ETH bounties would otherwise inflate the total). ETH paid = sum of net payouts. Wallets = unique creators, joiners and claimers. The all-poidh months chart counts bounties created per month, and top funders count only bounties with a net 2026 stake still in (cancelled bounties excluded), so a top funder's bounty count can be lower than created + funded in that wallet's own wrap while the ETH agrees. |
 
+## Shared definitions (one meaning everywhere)
+
+- **Bounties backed**: bounties the wallet still has ETH in, whether created or funded, with cancelled and refunded ones excluded. The same number appears on the share card, the wrap and the /all top-funders list.
+- **Headline stat / role**: each wrap has one dominant role, which decides the stat that the cover slide, share card and share text all lead with.
+  - **claimer**: wins and ETH earned (net)
+  - **creator**: bounties posted and ETH put up
+  - **funder**: ETH backed and bounties backed
+- **Percentile**: "Top X% of N wallets" ranks the wallet's 2026 activity against every wallet in the index. N is currently 1,657. Activity is creates + joins + claims + wins, the same action set as the wrap.
+- **Claim counts**: claims visible on poidh.xyz. Wraps and /all both use the onchain index with poidh's hidden-claim filter. A wrap also merges the wallet's live poidh account JSON, so it can briefly be ahead of /all by claims made since the last hourly refresh.
+- **Version seam**: poidh's account JSON labels the first v3 bounties (Base #986, Arbitrum #180, onchain id 0) as "v2". We go by the id seam, not the label: v2 means web id < 986 on Base or < 180 on Arbitrum. No real v2 activity happened in 2026.
+
 ## Verification
 
 `npm run check` takes 4 bounties per chain (biggest pot, a multi-contributor open bounty, a recently accepted bounty, and the newest) and compares the index with poidh.xyz `/data`. It checks onChainId, issuer, createdAt, pot, visible claim count and winning claim id. See PROGRESS.md for the latest run.
