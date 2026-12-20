@@ -518,6 +518,26 @@ function wireBestProofImages(storyRoot, removeSlideAt, slideEls) {
         step += 1;
         return;
       }
+      // the best proof is dead upstream: fall back to the wallet's next winning photo
+      let alts = [];
+      try { alts = JSON.parse(img.dataset.alts || '[]'); } catch { alts = []; }
+      if (alts.length) {
+        const alt = alts.shift();
+        const nextAlt = alt.img;
+        img.dataset.alts = JSON.stringify(alts);
+        const cap = img.closest('.print')?.querySelector('.caption');
+        if (cap) {
+          cap.textContent = alt.title || 'winning proof, 2026';
+          if (alt.url) { const a = document.createElement('a'); a.href = alt.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('aria-label', 'View this bounty on poidh'); a.textContent = ' ↗'; cap.append(a); }
+        }
+        img.alt = alt.title ? `Proof: ${alt.title}` : 'Winning proof photo';
+        img.dataset.orig = nextAlt;
+        gateways.length = 0; step = 0;
+        const ap = ipfsPathOf(nextAlt);
+        if (ap) for (const g of IPFS_GATEWAYS) gateways.push(g + ap);
+        img.src = `/img?u=${encodeURIComponent(nextAlt)}`;
+        return;
+      }
       const slide = img.closest('.slide');
       const i = slide ? slideEls.indexOf(slide) : -1;
       if (i >= 0) removeSlideAt(i);
@@ -707,7 +727,7 @@ function buildWrapSlides(w) {
       html: `<div class="print" data-best-proof>
         <div class="photo best-proof-photo">
           <div class="best-proof-skeleton shimmer" aria-hidden="true"><span class="mono" style="color:var(--paper);font-size:13px">developing proof…</span></div>
-          <img class="cover" src="/img?u=${encodeURIComponent(bpImg)}" data-orig="${esc(bpImg)}" alt="${esc(bp.title ? 'Proof: ' + bp.title : 'Best proof photo')}" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer">
+          <img class="cover" src="/img?u=${encodeURIComponent(bpImg)}" data-orig="${esc(bpImg)}" data-alts="${esc(JSON.stringify((w.claims.items || []).filter((c) => c.status === 'won' && safeUrl(c.img) && c.img !== bpImg).slice(0, 3).map((c) => ({ img: safeUrl(c.img), title: c.title || c.bountyTitle || '', url: safeUrl(c.url) || '' }))))}" alt="${esc(bp.title ? 'Proof: ' + bp.title : 'Best proof photo')}" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer">
         </div>
         <div class="caption" data-no-nav>${esc(bp.title || bp.bountyTitle || 'best proof of 2026')}${bpUrl ? ` <a href="${esc(bpUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View this bounty on poidh">↗</a>` : ''}</div>
       </div>`,
