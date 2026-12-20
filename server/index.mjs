@@ -84,7 +84,8 @@ async function resolveInput(q) {
     const address = q.toLowerCase();
     let name = ensCache.get('r:' + address);
     if (name === undefined) {
-      name = await ens.getEnsName({ address: getAddress(address) }).catch(() => null);
+      name = await Promise.race([ens.getEnsName({ address: getAddress(address) }).catch(() => null), new Promise((r) => setTimeout(() => r(undefined), 2500))]);
+      if (name === undefined) { name = null; ens.getEnsName({ address: getAddress(address) }).then((n) => ensCache.set('r:' + address, n)).catch(() => {}); }
       setEns('r:' + address, name);
     }
     return { address, ens: name };
@@ -110,7 +111,7 @@ const WRAP_TTL = 10 * 60_000;
 const inflight = new Map();
 function getWrap(address, ensName) {
   const hit = wrapCache.get(address);
-  if (hit && Date.now() - hit.at < WRAP_TTL) return Promise.resolve(hit.wrap);
+  if (hit && Date.now() - hit.at < (hit.partial ? 60_000 : WRAP_TTL)) return Promise.resolve(hit.wrap);
   if (!inflight.has(address)) inflight.set(address, buildWrapFresh(address, ensName).finally(() => inflight.delete(address)));
   return inflight.get(address);
 }
@@ -119,7 +120,7 @@ async function buildWrapFresh(address, ensName) {
   const account = await Promise.race([accountData(address).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8_000))]);
   const wrap = buildWrap({ address, ens: ensName, account, states });
   if (wrapCache.has(address)) wrapCache.delete(address);
-  wrapCache.set(address, { at: Date.now(), wrap });
+  wrapCache.set(address, { at: Date.now(), wrap, partial: !account }); // index-only fallback: retry poidh soon
   while (wrapCache.size > 500) wrapCache.delete(wrapCache.keys().next().value);
   return wrap;
 }
@@ -197,7 +198,7 @@ app.use('*', async (c, next) => {
   c.header('referrer-policy', 'strict-origin-when-cross-origin');
 });
 
-app.get('/healthz', (c) => c.json({ ok: true, chains: Object.fromEntries(CHAIN_LIST.map((x) => [x.slug, { toBlock: states[x.slug]?.toBlock, updatedAt: states[x.slug]?.updatedAt }])) }));
+app.get('/healthz', (c) => c.json({ ok: true, rssMB: Math.round(process.memoryUsage().rss / 1e6), chains: Object.fromEntries(CHAIN_LIST.map((x) => [x.slug, { toBlock: states[x.slug]?.toBlock, updatedAt: states[x.slug]?.updatedAt }])) }));
 
 app.get('/api/resolve/:q', async (c) => {
   const r = await resolveInput(c.req.param('q'));
@@ -222,6 +223,11 @@ app.get('/og/:name', async (c) => {
   const p = parseImg(c.req.param('name'));
   if (!p) return c.notFound();
   const [W, H] = SIZES[p.suffix];
+  // site and all-poidh cards are pre-rendered at build time (scripts/prerender.mjs); all is re-rendered only after a data refresh
+  if (p.id === 'site' || (p.id === 'all' && stateVersion === 1)) {
+    const f = join(PUBLIC, 'og-static', `${p.id}${p.suffix}.png`);
+    if (existsSync(f)) return pngRes(c, readFileSync(f));
+  }
   if (p.id === 'site') return pngRes(c, await png(`site${p.suffix}`, () => renderPng(siteCard({ W, H }), W, H)));
   if (p.id === 'all') return pngRes(c, await png(`all${p.suffix}`, () => renderPng(allCard(getAll(), { W, H }), W, H)));
   const r = await resolveInput(p.id);
@@ -370,11 +376,5 @@ app.get('/c/:a/:b', async (c) => {
 app.use('/*', serveStatic({ root: PUBLIC }));
 app.notFound((c) => (c.req.path.startsWith('/api/') || c.req.path.startsWith('/og/') ? c.json({ error: 'not found' }, 404) : page(c, siteMeta())));
 
-// warm the site-wide share images so the first crawler doesn't wait on satori
-setTimeout(async () => {
-  const yieldLoop = () => new Promise((r) => setTimeout(r, 250)); // let health checks and requests through between renders
-  for (const [k, W, H] of [['site', 1200, 630], ['site-3x2', 1200, 800]]) { await png(k, () => renderPng(siteCard({ W, H }), W, H)).catch(() => {}); await yieldLoop(); }
-  for (const [k, W, H] of [['all', 1200, 630], ['all-3x2', 1200, 800]]) { await png(k, () => renderPng(allCard(getAll(), { W, H }), W, H)).catch(() => {}); await yieldLoop(); }
-}, 500);
 
 serve({ fetch: app.fetch, port: PORT, hostname: '0.0.0.0' }, (i) => console.log(`poidh-wrapped on :${i.port} (origin ${ORIGIN})`));

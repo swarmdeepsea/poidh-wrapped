@@ -1,11 +1,12 @@
 app = "poidh-wrapped"
 primary_region = "iad"
+swap_size_mb = 512
 
 [build]
 
 [env]
   PUBLIC_ORIGIN = "https://poidh-wrapped.fly.dev"
-  NODE_OPTIONS = "--max-old-space-size=200"
+  NODE_OPTIONS = "--max-old-space-size=160"
 
 [http_service]
   internal_port = 8080
