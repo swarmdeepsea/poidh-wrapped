@@ -166,7 +166,7 @@ function shareActionsHtml(w, isAll) {
   const slug = isAll ? 'all' : shareSlug(w);
   const pageUrl = isAll ? `${ORIGIN}/all` : `${ORIGIN}/w/${slug}`;
   const text = isAll
-    ? 'All of poidh, wrapped — every bounty of 2026. pics or it didn\'t happen 📸'
+    ? 'All of poidh, wrapped: every bounty of 2026. pics or it didn\'t happen 📸'
     : shareText(w);
   const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(pageUrl)}`;
   const fcUrl = `https://farcaster.xyz/~/compose?text=${encodeURIComponent(text)}&embeds[]=${encodeURIComponent(pageUrl)}`;
@@ -177,7 +177,7 @@ function shareActionsHtml(w, isAll) {
     <a class="btn" href="${esc(fcUrl)}" target="_blank" rel="noopener noreferrer">Share on Farcaster</a>
     <button type="button" class="btn yellow" data-copy="${esc(pageUrl)}">Copy link</button>
     ${isAll ? '' : `<a class="btn plain" href="/?compare=${slug}">Compare with a friend</a>
-    <a class="btn plain" href="/all">See all of poidh 2026 →</a>`}
+    <a class="btn plain" href="/all">See all of poidh 2026</a>`}
   </div>`;
 }
 
@@ -552,7 +552,7 @@ function buildWrapSlides(w) {
         <div>
           <span class="kicker red">The darkroom report</span>
           <div class="slide-title">Your 2026 roll is still in the canister.</div>
-          <p style="font-size:18px">No bounties, no claims, no pics — so, officially, it didn't happen. The good news: 2027 is a fresh roll.</p>
+          <p style="font-size:18px">No bounties, no claims, no pics. Officially, it didn't happen. The good news: 2027 is a fresh roll.</p>
         </div>
         <div data-no-nav>
           <a class="btn red" href="https://poidh.xyz" target="_blank" rel="noopener noreferrer" style="width:100%">Open bounties on poidh.xyz ↗</a>
@@ -583,7 +583,7 @@ function buildWrapSlides(w) {
         <div class="cover-row" style="margin-top:14px">
           <div style="min-width:0">
             <div class="slide-title" style="color:var(--paper)">${esc(name)}'s 2026, developed.</div>
-            <p class="slide-sub" style="color:var(--paper2)">A year of pics or it didn't happen — now in print.</p>
+            <p class="slide-sub" style="color:var(--paper2)">A year of pics or it didn't happen, now in print.</p>
           </div>
           ${pfp ? `<div class="print pfp-print"><div class="photo"><img class="cover" src="/img?u=${encodeURIComponent(pfp)}" alt="Profile picture for ${esc(name)}" loading="eager" decoding="async" referrerpolicy="no-referrer"></div><div class="caption">${esc(personalityName || name)}</div></div>` : ''}
         </div>
@@ -635,11 +635,11 @@ function buildWrapSlides(w) {
       id: 'claims', label: 'Claims',
       html: slideShell('', `
         <div data-no-nav>
-          <span class="kicker yellow">Claims — proof submitted</span>
+          <span class="kicker yellow">Claims submitted</span>
           <div class="fraction" style="color:var(--paper)">${esc(w.claims.won)}<span class="den">/${esc(w.claims.submitted)}</span></div>
           <p class="slide-sub" style="color:var(--paper2)">${esc(rate)}% win rate · ${esc(w.claims.pending || 0)} pending · ${esc(w.claims.notSelected || 0)} not selected</p>
         </div>
-        <div data-no-nav class="on-ink slide-sub">${wins.length ? receiptList(wins.slice(0, 4), claimReceipt) : '<p class="mono" style="font-size:13px;color:var(--paper2)">No wins yet — the next pic could be the one.</p>'}</div>`,
+        <div data-no-nav class="on-ink slide-sub">${wins.length ? receiptList(wins.slice(0, 4), claimReceipt) : '<p class="mono" style="font-size:13px;color:var(--paper2)">No wins yet. The next pic could be the one.</p>'}</div>`,
         w.claims.won > 0 ? 'proof, accepted. paid.' : 'pics submitted, verdict pending', true),
     });
   }
@@ -690,8 +690,9 @@ function buildWrapSlides(w) {
   if (fun.biggestBounty && fun.biggestBounty.item) {
     funTiles.push({ vHtml: ethBigHtml(fun.biggestBounty.item.amountEth), l: 'biggest bounty', url: fun.biggestBounty.item.url, cls: 'yellow' });
   }
-  if (fun.biggestWin && fun.biggestWin.item) {
-    funTiles.push({ vHtml: ethBigHtml(fun.biggestWin.item.payoutEth), l: 'biggest win', url: fun.biggestWin.item.url, cls: 'red' });
+  const biggestWinItem = fun.biggestWin && (fun.biggestWin.item || fun.biggestWin);
+  if (biggestWinItem) {
+    funTiles.push({ vHtml: ethBigHtml(biggestWinItem.payoutEth), l: 'biggest win', url: biggestWinItem.url, cls: 'red' });
   }
   if (fun.busiestMonth && fun.busiestMonth.count > 0) {
     funTiles.push({ v: fun.busiestMonth.name || MONTH_SHORT[fun.busiestMonth.month] || '', l: `busiest month · ${fun.busiestMonth.count} actions`, cls: '' });
@@ -731,7 +732,7 @@ function buildWrapSlides(w) {
             }).join('')}
           </div>
         </div>
-        <p class="mono" style="font-size:12px;color:var(--faded)">Every linked number opens the actual bounty on poidh.xyz.</p>`,
+        `,
         'the numbers behind the pics', true),
     });
   }
@@ -807,8 +808,8 @@ function wrapSummaryHtml(w) {
   const mismatches = Array.isArray(cc.mismatches) ? cc.mismatches : [];
   return `<div class="summary" id="summary">
     <span class="kicker red">The full proof sheet</span>
-    <h2>${esc(name)} — all the receipts</h2>
-    <p class="mono" style="font-size:13px;color:var(--faded)">Every row links to the real bounty on poidh.xyz. Amounts are pots unless marked as yours.</p>
+    <h2>${esc(name)}: all the receipts</h2>
+    <p class="mono" style="font-size:13px;color:var(--faded)">Amounts are bounty pots unless marked as yours.</p>
 
     <section aria-label="Bounties created">
       <h3>Bounties made <span class="badge yellow">${esc(w.created ? w.created.count : 0)}</span> <span class="eth">${esc(fmtEth(w.created ? w.created.eth : 0))}</span></h3>
@@ -926,7 +927,7 @@ function buildAllSlides(a) {
           <span class="kicker yellow">Frame by frame</span>
           <div class="slide-title" style="color:var(--paper)">2026 on the strip</div>
           <div style="color:var(--paper)">${monthsChart(a.months, { month: busiest }, false)}</div>
-          ${a.busiestDay ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest day: <strong style="color:var(--yellow)">${esc(a.busiestDay.date)}</strong> · ${esc(a.busiestDay.count)} bounties.</p>` : ''}
+          ${a.busiestDay ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest day: <strong style="color:var(--yellow)">${esc(a.busiestDay.date)}</strong> · ${esc(a.busiestDay.count)} actions.</p>` : ''}
         </div>
         <p class="mono" style="font-size:12px;color:var(--paper2)">Bounties created per month, all chains, UTC.</p>`,
         'the whole year, exposed'),
@@ -1092,11 +1093,11 @@ function renderLanding(opts) {
           <div id="form-error" role="alert" aria-live="assertive">${o.error ? `<div class="form-error"><strong>That frame's blank.</strong> ${esc(o.error)} Check the address or try an ENS name like vitalik.eth.</div>` : ''}</div>
           ${examples.length ? `<div class="examples">
             <div class="lbl">No wallet handy? Develop one of these:</div>
-            <div class="row">${examples.map((e) => `<button type="button" class="chip" data-example="${esc(e.q)}">${esc(e.label)} →</button>`).join('')}</div>
+            <div class="row">${examples.map((e) => `<button type="button" class="chip" data-example="${esc(e.q)}">${esc(e.label)}</button>`).join('')}</div>
           </div>` : ''}
           <div class="hero-links">
-            <a href="/all">All of poidh 2026 →</a>
-            <a href="#compare">Compare two wallets →</a>
+            <a href="/all">All of poidh 2026</a>
+            <a href="#compare">Compare two wallets</a>
           </div>
           <p class="readonly-line">Read-only. No wallet connect, no signatures, ever.<br>
           <a href="${esc(BOUNTY_URL)}" target="_blank" rel="noopener noreferrer">built for poidh bounty #1592 ↗</a></p>
@@ -1142,7 +1143,7 @@ function renderLanding(opts) {
               <label class="visually-hidden" for="cmp-b">Second wallet or ENS</label>
               <input id="cmp-b" class="text-input" type="text" placeholder="0x… or name.eth" autocomplete="off" autocapitalize="off" spellcheck="false">
             </div>
-            <button class="btn" type="submit">Compare →</button>
+            <button class="btn" type="submit">Compare wallets</button>
           </div>
         </form>
       </div>
@@ -1348,7 +1349,6 @@ async function renderComparePage(qa, qb, seq) {
         <span class="kicker red">The light table</span>
         <h1>${esc(na)} vs ${esc(nb)}</h1>
         <p class="verdict">${esc(verdict)}</p>
-        <p class="mono" style="font-size:13px;color:var(--faded)">2026 only · yellow marks each row's winner</p>
       </div>
       <div class="sheet">
         <table>
@@ -1361,8 +1361,8 @@ async function renderComparePage(qa, qb, seq) {
         </table>
         <div class="share-actions" style="max-width:520px;margin:22px auto 0">
           <a class="btn red" href="/og/compare/${encodeURIComponent(wa.ens || wa.address)}/${encodeURIComponent(wb.ens || wb.address)}.png" download>Download compare PNG</a>
-          <a class="btn plain" href="/w/${encodeURIComponent(wa.ens || wa.address)}">${esc(na)}'s full wrap →</a>
-          <a class="btn plain" href="/w/${encodeURIComponent(wb.ens || wb.address)}">${esc(nb)}'s full wrap →</a>
+          <a class="btn plain" href="/w/${encodeURIComponent(wa.ens || wa.address)}">${esc(na)}'s full wrap</a>
+          <a class="btn plain" href="/w/${encodeURIComponent(wb.ens || wb.address)}">${esc(nb)}'s full wrap</a>
         </div>
       </div>
       ${footerHtml()}`;

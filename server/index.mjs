@@ -3,6 +3,8 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { readFileSync, existsSync } from 'node:fs';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, http, isAddress, getAddress } from 'viem';
@@ -70,14 +72,20 @@ if (process.env.NO_REFRESH !== '1') {
 // ---------- ENS (server-side, public mainnet RPC) ----------
 const ens = createPublicClient({ chain: mainnet, transport: http(process.env.ENS_RPC || 'https://ethereum-rpc.publicnode.com', { timeout: 10_000 }) });
 const ensCache = new Map();
+function setEns(key, value) {
+  if (ensCache.has(key)) ensCache.delete(key);
+  ensCache.set(key, value);
+  while (ensCache.size > 500) ensCache.delete(ensCache.keys().next().value);
+}
 async function resolveInput(q) {
-  q = decodeURIComponent(String(q || '')).trim();
+  try { q = decodeURIComponent(String(q || '')); } catch { return { error: 'Enter a 0x address or an ENS name like vitalik.eth.' }; }
+  q = q.trim();
   if (isAddress(q, { strict: false })) {
     const address = q.toLowerCase();
     let name = ensCache.get('r:' + address);
     if (name === undefined) {
       name = await ens.getEnsName({ address: getAddress(address) }).catch(() => null);
-      ensCache.set('r:' + address, name);
+      setEns('r:' + address, name);
     }
     return { address, ens: name };
   }
@@ -85,8 +93,10 @@ async function resolveInput(q) {
     const key = 'f:' + q.toLowerCase();
     let address = ensCache.get(key);
     if (address === undefined) {
-      address = await ens.getEnsAddress({ name: normalize(q) }).catch(() => null);
-      ensCache.set(key, address);
+      let name;
+      try { name = normalize(q); } catch { return { error: 'Enter a 0x address or an ENS name like vitalik.eth.' }; }
+      address = await ens.getEnsAddress({ name }).catch(() => null);
+      setEns(key, address);
     }
     if (!address) return { error: `Couldn't resolve ${q} on ENS.` };
     return { address: address.toLowerCase(), ens: q.toLowerCase() };
@@ -97,14 +107,19 @@ async function resolveInput(q) {
 // ---------- wraps (cached) ----------
 const wrapCache = new Map(); // address -> { at, wrap }
 const WRAP_TTL = 10 * 60_000;
-async function getWrap(address, ensName) {
+const inflight = new Map();
+function getWrap(address, ensName) {
   const hit = wrapCache.get(address);
-  if (hit && Date.now() - hit.at < WRAP_TTL) return hit.wrap;
+  if (hit && Date.now() - hit.at < WRAP_TTL) return Promise.resolve(hit.wrap);
+  if (!inflight.has(address)) inflight.set(address, buildWrapFresh(address, ensName).finally(() => inflight.delete(address)));
+  return inflight.get(address);
+}
+async function buildWrapFresh(address, ensName) {
   // Official per-wallet JSON from poidh.xyz; fall back to the onchain index alone if it is slow or down.
   const account = await Promise.race([accountData(address).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8_000))]);
   const wrap = buildWrap({ address, ens: ensName, account, states });
   wrapCache.set(address, { at: Date.now(), wrap });
-  if (wrapCache.size > 2000) wrapCache.delete(wrapCache.keys().next().value);
+  while (wrapCache.size > 500) wrapCache.delete(wrapCache.keys().next().value);
   return wrap;
 }
 let allCache = null;
@@ -112,13 +127,19 @@ const getAll = () => (allCache ??= buildAll(states));
 
 // ---------- PNG cache ----------
 const pngCache = new Map();
+const pngInflight = new Map();
 async function png(key, make) {
   const hit = pngCache.get(key);
   if (hit && hit.v === stateVersion && Date.now() - hit.at < WRAP_TTL) return hit.buf;
-  const buf = await make();
-  pngCache.set(key, { buf, v: stateVersion, at: Date.now() });
-  if (pngCache.size > 500) pngCache.delete(pngCache.keys().next().value);
-  return buf;
+  if (!pngInflight.has(key)) {
+    pngInflight.set(key, (async () => {
+      const buf = await make();
+      pngCache.set(key, { buf, v: stateVersion, at: Date.now() });
+      while (pngCache.size > 100) pngCache.delete(pngCache.keys().next().value);
+      return buf;
+    })().finally(() => pngInflight.delete(key)));
+  }
+  return pngInflight.get(key);
 }
 const pngRes = (c, buf) => c.body(buf, 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=600, s-maxage=3600' });
 
@@ -154,8 +175,8 @@ function metaTags({ title, description, image, image3x2, url }) {
 }
 function page(c, meta, boot = null) {
   const html = shell()
-    .replace('<!--META-->', metaTags(meta))
-    .replace('<!--BOOT-->', boot ? `<script>window.__BOOT__=${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>` : '');
+    .replace('<!--META-->', () => metaTags(meta))
+    .replace('<!--BOOT-->', () => (boot ? `<script>window.__BOOT__=${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>` : ''));
   return c.html(html, 200, { 'cache-control': 'public, max-age=60' });
 }
 const siteMeta = () => ({
@@ -219,30 +240,77 @@ app.get('/og/compare/:a/:b', async (c) => {
 const imgCache = new Map();
 const IMG_MAX = 6 * 1024 * 1024;
 function publicHost(u) {
-  const h = u.hostname.toLowerCase();
+  const h = u.hostname.toLowerCase().replace(/\.$/, '');
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) return false;
-  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.flycast')) return false;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.flycast')) return false;
   if (/^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[')) return false; // no IP literals
   return true;
 }
+function isPrivateIp(ip) {
+  const v = isIP(ip);
+  if (v === 4) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224
+      || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 0 || b === 168))
+      || (a === 198 && (b === 18 || b === 19 || b === 51)) || (a === 203 && b === 0);
+  }
+  if (v === 6) {
+    const h = ip.toLowerCase();
+    if (h.startsWith('::ffff:')) return isPrivateIp(h.slice(7));
+    return h === '::' || h === '::1' || h.startsWith('fe8') || h.startsWith('fe9') || h.startsWith('fea') || h.startsWith('feb')
+      || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('ff') || h.startsWith('2001:db8');
+  }
+  return true;
+}
+async function assertPublicUrl(u) {
+  if (!publicHost(u)) throw new Error('host blocked');
+  const addrs = await lookup(u.hostname.replace(/\.$/, ''), { all: true, verbatim: true });
+  if (!addrs.length || addrs.some(({ address }) => isPrivateIp(address))) throw new Error('host resolves to a private address');
+}
+async function readCapped(r, max) {
+  if (!r.body?.getReader) {
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > max) throw new Error('too large');
+    return buf;
+  }
+  const reader = r.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { await reader.cancel().catch(() => {}); throw new Error('too large'); }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
 async function fetchImage(url, depth = 0) {
-  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(9_000), headers: { accept: 'image/*,application/json', 'user-agent': 'poidh-wrapped/1.0' } });
+  let cur = new URL(url);
+  let r;
+  for (let hop = 0; ; hop++) {
+    await assertPublicUrl(cur);
+    r = await fetch(cur, { redirect: 'manual', signal: AbortSignal.timeout(9_000), headers: { accept: 'image/*,application/json', 'user-agent': 'poidh-wrapped/1.0' } });
+    if (![301, 302, 303, 307, 308].includes(r.status)) break;
+    const loc = r.headers.get('location');
+    await r.body?.cancel().catch(() => {});
+    if (!loc || hop >= 4) throw new Error('bad redirect');
+    cur = new URL(loc, cur);
+  }
   const type = r.headers.get('content-type') || '';
   // poidh claim URIs are often NFT metadata JSON: follow its `image` once
-  if (r.ok && depth === 0 && /json/.test(type)) {
-    const meta = JSON.parse((await r.text()).slice(0, 100_000));
+  if (r.ok && depth === 0 && /json/i.test(type)) {
+    const meta = JSON.parse((await readCapped(r, 100_000)).toString('utf8'));
     let img = String(meta.image || meta.image_url || '');
-    if (img.startsWith('ipfs://')) img = `${new URL(url).origin}/ipfs/${img.slice(7).replace(/^ipfs\//, '')}`;
-    const next = new URL(img);
-    if (!publicHost(next)) throw new Error('metadata image host blocked');
+    if (img.startsWith('ipfs://')) img = `${cur.origin}/ipfs/${img.slice(7).replace(/^ipfs\//, '')}`;
+    const next = new URL(img, cur);
     return fetchImage(next.href, 1);
   }
-  if (!r.ok || !type.startsWith('image/') || /svg/.test(type)) throw new Error(`bad image ${r.status} ${type}`);
-  if (!publicHost(new URL(r.url))) throw new Error('redirected to a private host');
+  if (!r.ok || !type.toLowerCase().startsWith('image/') || /svg/i.test(type)) throw new Error(`bad image ${r.status} ${type}`);
   const len = Number(r.headers.get('content-length') || 0);
   if (len > IMG_MAX) throw new Error('too large');
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (buf.length > IMG_MAX) throw new Error('too large');
+  const buf = await readCapped(r, IMG_MAX);
   return { buf, type };
 }
 app.get('/img', async (c) => {
@@ -274,20 +342,36 @@ app.get('/all', (c) => page(c, { ...siteMeta(), title: 'All of poidh, wrapped �
 app.get('/w/:q', async (c) => {
   const r = await resolveInput(c.req.param('q'));
   if (r.error) return page(c, siteMeta());
-  const w = await getWrap(r.address, r.ens);
+  // Share links: crawlers need full meta, so wait for the wrap; humans get the HTML fast and the
+  // client fetches /api/wrap if the wrap isn't ready within ~1.2s (same in-flight request, no double work).
+  const pending = getWrap(r.address, r.ens);
+  const isBot = /bot|crawl|spider|facebookexternalhit|twitterbot|slack|discord|telegram|whatsapp|farcaster|warpcast|embed|preview/i.test(c.req.header('user-agent') || '');
+  const w = isBot ? await pending : await Promise.race([pending, new Promise((res) => setTimeout(() => res(null), 1200))]);
+  if (!w) {
+    const slug0 = encodeURIComponent(r.ens || r.address);
+    const who0 = r.ens || short(r.address);
+    return page(c, { title: `${who0}'s poidh Wrapped 2026`, description: `${who0}'s 2026 on poidh: bounties, claims, wins and ETH, developed.`, image: `${ORIGIN}/og/${slug0}.png`, image3x2: `${ORIGIN}/og/${slug0}-3x2.png`, url: `${ORIGIN}/w/${slug0}` });
+  }
   const who = r.ens || (w.profile?.farcaster ? `@${w.profile.farcaster}` : short(r.address));
   const desc = w.quiet
     ? `${who} had a quiet 2026 on poidh. See theirs, then make yours.`
     : `${who}: ${w.created.count} bounties made, ${w.claims.submitted} claims, ${w.claims.won} wins, ${fmtEth(w.eth.contributed)} ETH in, ${fmtEth(w.eth.earned)} ETH earned. ${w.fun?.personality?.name || ''}`.trim();
-  const slug = r.ens || r.address;
+  const slug = encodeURIComponent(r.ens || r.address);
   return page(c, { title: `${who}'s poidh Wrapped 2026`, description: desc, image: `${ORIGIN}/og/${slug}.png`, image3x2: `${ORIGIN}/og/${slug}-3x2.png`, url: `${ORIGIN}/w/${slug}` }, { wrap: w });
 });
 app.get('/c/:a/:b', async (c) => {
   const a = c.req.param('a'), b = c.req.param('b');
-  return page(c, { ...siteMeta(), title: `${a} vs ${b} — poidh Wrapped 2026`, description: 'Two wallets, one year of poidh. Who brought more proof?', image: `${ORIGIN}/og/compare/${a}/${b}.png`, image3x2: `${ORIGIN}/og/site-3x2.png`, url: `${ORIGIN}/c/${a}/${b}` });
+  const ea = encodeURIComponent(a), eb = encodeURIComponent(b);
+  return page(c, { ...siteMeta(), title: `${a} vs ${b} — poidh Wrapped 2026`, description: 'Two wallets, one year of poidh. Who brought more proof?', image: `${ORIGIN}/og/compare/${ea}/${eb}.png`, image3x2: `${ORIGIN}/og/site-3x2.png`, url: `${ORIGIN}/c/${ea}/${eb}` });
 });
 
-app.use('/*', serveStatic({ root: './public' }));
-app.notFound((c) => page(c, siteMeta()));
+app.use('/*', serveStatic({ root: PUBLIC }));
+app.notFound((c) => (c.req.path.startsWith('/api/') || c.req.path.startsWith('/og/') ? c.json({ error: 'not found' }, 404) : page(c, siteMeta())));
+
+// warm the site-wide share images so the first crawler doesn't wait on satori
+setTimeout(async () => {
+  for (const [k, W, H] of [['site', 1200, 630], ['site-3x2', 1200, 800]]) await png(k, () => renderPng(siteCard({ W, H }), W, H)).catch(() => {});
+  for (const [k, W, H] of [['all', 1200, 630], ['all-3x2', 1200, 800]]) await png(k, () => renderPng(allCard(getAll(), { W, H }), W, H)).catch(() => {});
+}, 500);
 
 serve({ fetch: app.fetch, port: PORT, hostname: '0.0.0.0' }, (i) => console.log(`poidh-wrapped on :${i.port} (origin ${ORIGIN})`));
