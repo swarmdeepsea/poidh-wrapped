@@ -691,3 +691,36 @@ a:hover { color: var(--red); }
 /* programmatic focus targets (headings) shouldn't show a ring */
 [tabindex="-1"]:focus { outline: none; }
 .cover-name, .slide h1 { overflow-wrap: normal; word-break: normal; hyphens: none; }
+
+/* desktop: story fits under the site header on short screens (e.g. 1470x778) */
+@media (min-width: 700px) {
+  .story { height: min(880px, calc(100dvh - 116px)); min-height: 460px; margin: 12px 0 20px; }
+}
+/* never clip slide content: scroll inside the print instead */
+.slide-photo-pad { overflow-y: auto; scrollbar-width: thin; }
+
+/* pause toggle */
+.story-pause {
+  font: 700 11px/1 'Space Mono', monospace; letter-spacing: .04em; text-transform: uppercase;
+  background: var(--white); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px;
+  min-height: 32px; padding: 0 10px; cursor: pointer; position: relative; z-index: 6;
+}
+.story-pause[aria-pressed="true"] { background: var(--yellow); }
+
+/* hero print is a link to /all */
+a.hero-print { display: block; color: inherit; text-decoration: none; }
+a.hero-print:hover .caption { text-decoration: underline; text-decoration-color: var(--red); }
+
+/* contact sheet of winning proofs */
+.contact-sheet { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; position: relative; z-index: 6; }
+.cs-frame { display: flex; flex-direction: column; background: var(--white); padding: 5px 5px 4px; color: var(--ink); text-decoration: none; position: relative; }
+.cs-frame:nth-child(odd) { transform: rotate(-1.2deg); }
+.cs-frame:nth-child(even) { transform: rotate(1deg); }
+.cs-frame img { width: 100%; aspect-ratio: 1; object-fit: cover; background: #2a241d; display: block; }
+.cs-frame.dead img { visibility: hidden; }
+.cs-frame.dead::after { content: "didn't develop"; position: absolute; top: 40%; left: 0; right: 0; text-align: center; font: 700 10px/1 'Space Mono', monospace; color: var(--paper2); }
+.cs-frame img { background: #2a241d; }
+.csh-num { position: absolute; top: 8px; left: 8px; font: 700 9px/1 'Space Mono', monospace; background: var(--yellow); color: var(--ink); padding: 2px 4px; }
+.csh-cap { font: 400 10px/1.2 'Space Mono', monospace; padding-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-frame:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+@media (max-width: 380px) { .contact-sheet { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

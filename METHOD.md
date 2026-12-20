@@ -14,7 +14,7 @@ There are two sources, and the app uses both.
    | Arbitrum (42161) | `0x5555fa783936c260f77385b4e153b9725fef1719` | first block of 2026 (416593974) | bounty +180, claim +434 |
    | Ethereum (1) | `0xE731dFadBFf20542E10D09D26Fc71445C70d4232` | 25088349 (deploy, 2026-05-13) | bounty +0, claim +0 |
 
-   Addresses come from poidh-app `src/utils/config.ts`. The bounty offsets are poidh-app's `*_LAST_PRE_V3_BOUNTY` constants: poidh.xyz kept numbering bounties after v2, but the v3 contract started again from 0. The claim offsets are learned by the indexer from poidh's own account JSON, which lists both ids. Each run checks that the offset is the same for every sample.
+   Addresses come from poidh-app `src/utils/config.ts`. The bounty offsets are poidh-app's `*_LAST_PRE_V3_BOUNTY` constants: poidh.xyz kept numbering bounties after v2, but the v3 contract started again from 0. The claim offsets are learned by the indexer from poidh's own account JSON, which lists both ids: it takes the majority sample, warns on conflicting samples, and falls back to the verified per-chain constants in `lib/config.mjs` when no sample is available. The wrap builders use the same fallback.
 
    The indexer reads these events with chunked `eth_getLogs`. It uses the **deployed** ABI, which differs from the `PoidhV3.sol` snapshot in poidh-v3 (most events have an extra `round`, `BountyCreated` has `isOpenBounty` and `ClaimCreated` has `imageUri`):
    `BountyCreated`, `ClaimCreated`, `ClaimAccepted` (with `bountyAmount`, `payout`, `fee`), `BountyJoined`, `WithdrawFromOpenBounty`, `BountyCancelled`, `VotingStarted`, `VotingResolved`, `RefundClaimed`.
@@ -35,10 +35,10 @@ There are two sources, and the app uses both.
 | ETH put up (created) | Initial `amount`, plus the issuer's own later `BountyJoined`, minus their `WithdrawFromOpenBounty`. Cancelled bounties are listed but count 0 ETH (refunded). |
 | Bounties funded | Open bounties issued by someone else where the wallet has a 2026 `BountyJoined`. Contribution = joins − withdrawals, clamped at 0. Cancelled bounties are listed as refunded. |
 | ETH contributed | ETH put up on created bounties + ETH contributed to others' bounties. |
-| Claims submitted | `ClaimCreated` by the wallet in 2026, minus claims poidh.xyz hides. |
-| Claims won | Claims whose bounty's `ClaimAccepted.claimId` is that claim (also covers wins by vote). |
+| Claims submitted | `ClaimCreated` by the wallet in 2026, minus claims poidh.xyz hides. Claims on bounties that were later cancelled stay in this count and are also reported separately as `bountyCancelled`, so won + pending + not selected + bounty-cancelled = submitted. |
+| Claims won | Among the claims submitted in 2026, those whose bounty's `ClaimAccepted.claimId` is that claim (also covers wins by vote, and account-only wins poidh.xyz marks won). ETH earned below is bucketed by acceptance year instead, so a cross-year win can appear in one and not the other; the all-poidh top claimers also count wins by acceptance year. |
 | ETH earned | Sum of `ClaimAccepted.payout` to the wallet for acceptances in 2026. This is **net** of poidh's 2.5% fee (`fee = amount * 250 / 10000`). poidh.xyz profile totals show the gross pot, which is also returned as `eth.earnedGross`. |
-| Biggest bounty | Largest pot among bounties the wallet created or funded. The pot is the accepted `bountyAmount`, or else initial + joins − withdrawals. |
+| Biggest bounty | Largest pot among bounties the wallet created or funded, excluding cancelled/refunded ones. The pot is the accepted `bountyAmount`, or else initial + joins − withdrawals. |
 | Busiest month / streak | Every action counts: create, join, claim, win. Months are bucketed in UTC. The streak is the longest run of consecutive ISO weeks with at least one action. |
 | Fastest acceptance | Smallest `ClaimAccepted` block time − claim `createdAt` among the wallet's wins. |
 | Longest win streak | Consecutive wins among the wallet's resolved claims (won or not selected), ordered by submission time. |
@@ -46,7 +46,7 @@ There are two sources, and the app uses both.
 | Favourite kind | Bounty titles the wallet touched, sorted into ~10 kinds with a keyword map (`categorise()` in `lib/wrap.mjs`). |
 | Best proof | The proof image of the wallet's biggest win, or else its most recent claim image. Taken from `ClaimCreated.imageUri` or poidh's `proofUri`. |
 | poidh personality | One archetype picked by documented thresholds in `pickPersonality()` (`lib/wrap.mjs`). |
-| All-poidh totals | The same rules over every wallet. ETH posted = sum of 2026 bounty pots. ETH paid = sum of net payouts. Wallets = unique creators, joiners and claimers. |
+| All-poidh totals | The same rules over every wallet. ETH posted = sum of 2026 bounty pots, excluding cancelled bounties (they were refunded; on Ethereum three cancelled 3 ETH bounties would otherwise inflate the total). ETH paid = sum of net payouts. Wallets = unique creators, joiners and claimers. The all-poidh months chart counts bounties created per month, and top funders count only bounties with a net 2026 stake still in (cancelled bounties excluded), so a top funder's bounty count can be lower than created + funded in that wallet's own wrap while the ETH agrees. |
 
 ## Verification
 

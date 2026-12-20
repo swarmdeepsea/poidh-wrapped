@@ -1,0 +1,86 @@
+base bounty #1136 "NFC Badges for Farcon Rome" https://poidh.xyz/base/bounty/1136
+  ok  onChainId: index=150 poidh=150
+  ok  issuer: index=0x9aa0f215076c1404a92a5b7219512f4c57d7029b poidh=0x9aa0f215076c1404a92a5b7219512f4c57d7029b
+  ok  createdAt: index=1775761631 poidh=1775761631
+  ok  pot ETH: index=0.6619 poidh=0.6619
+  ok  visible claims (18 onchain, 17 hidden by poidh): index=1 poidh=1
+  ok  winning claim id: index=6384 poidh=6384
+base bounty #994 "move the cast button to the right ➡️" https://poidh.xyz/base/bounty/994
+  ok  onChainId: index=8 poidh=8
+  ok  issuer: index=0x10fc964ef70c8467cd8c53e9ed9347422adf96a8 poidh=0x10fc964ef70c8467cd8c53e9ed9347422adf96a8
+  ok  createdAt: index=1769298849 poidh=1769298849
+  ok  pot ETH: index=0.0215007 poidh=0.0215007
+  ok  visible claims (3 onchain, 0 hidden by poidh): index=3 poidh=3
+  ok  winning claim id: index=5896 poidh=5896
+base bounty #1623 "This is only for testing" https://poidh.xyz/base/bounty/1623
+  ok  onChainId: index=637 poidh=637
+  ok  issuer: index=0x9e6c590252af9ebb8c97c962e1fade65e5f23901 poidh=0x9e6c590252af9ebb8c97c962e1fade65e5f23901
+  ok  createdAt: index=1797728998 poidh=1797728998
+  ok  pot ETH: index=0.001 poidh=0.001
+  ok  visible claims (1 onchain, 0 hidden by poidh): index=1 poidh=1
+  ok  winning claim id: index=11050 poidh=11050
+base bounty #1624 "Show us your favorite Christmas or ornam" https://poidh.xyz/base/bounty/1624
+  ok  onChainId: index=638 poidh=638
+  ok  issuer: index=0x71cbbe6ecf1a9c4d8b9115757ebcc5ff45902177 poidh=0x71cbbe6ecf1a9c4d8b9115757ebcc5ff45902177
+  ok  createdAt: index=1797729150 poidh=1797729150
+  ok  pot ETH: index=0.0062 poidh=0.0062
+  ok  visible claims (7 onchain, 0 hidden by poidh): index=7 poidh=7
+  ok  winning claim id: index=null poidh=null
+arbitrum bounty #323 "local AI challenge: AI image detector fo" https://poidh.xyz/arbitrum/bounty/323
+  ok  onChainId: index=143 poidh=143
+  ok  issuer: index=0x4200ac338555e25b20c8fe82ac02a5c8d4e5a5b4 poidh=0x4200ac338555e25b20c8fe82ac02a5c8d4e5a5b4
+  ok  createdAt: index=1786065835 poidh=1786065835
+  ok  pot ETH: index=1.3735 poidh=1.3735
+  ok  visible claims (34 onchain, 2 hidden by poidh): index=32 poidh=32
+  ok  winning claim id: index=1027 poidh=1027
+arbitrum bounty #183 "poidh is back... flip" https://poidh.xyz/arbitrum/bounty/183
+  ok  onChainId: index=3 poidh=3
+  ok  issuer: index=0x10fc964ef70c8467cd8c53e9ed9347422adf96a8 poidh=0x10fc964ef70c8467cd8c53e9ed9347422adf96a8
+  ok  createdAt: index=1769138351 poidh=1769138351
+  ok  pot ETH: index=0.013 poidh=0.013
+  ok  visible claims (2 onchain, 0 hidden by poidh): index=2 poidh=2
+  ok  winning claim id: index=440 poidh=440
+arbitrum bounty #346 "poidh v2 nft redeployment" https://poidh.xyz/arbitrum/bounty/346
+  ok  onChainId: index=166 poidh=166
+  ok  issuer: index=0x4200ac338555e25b20c8fe82ac02a5c8d4e5a5b4 poidh=0x4200ac338555e25b20c8fe82ac02a5c8d4e5a5b4
+  ok  createdAt: index=1797199226 poidh=1797199226
+  ok  pot ETH: index=0.027 poidh=0.027
+  ok  visible claims (1 onchain, 0 hidden by poidh): index=1 poidh=1
+  ok  winning claim id: index=1196 poidh=1196
+arbitrum bounty #350 "poidh on air with Stephen A. Smith 🎙️" https://poidh.xyz/arbitrum/bounty/350
+  ok  onChainId: index=170 poidh=170
+  ok  issuer: index=0x10fc964ef70c8467cd8c53e9ed9347422adf96a8 poidh=0x10fc964ef70c8467cd8c53e9ed9347422adf96a8
+  ok  createdAt: index=1797462679 poidh=1797462679
+  ok  pot ETH: index=0.015 poidh=0.015
+  ok  visible claims (0 onchain, 0 hidden by poidh): index=0 poidh=0
+  ok  winning claim id: index=null poidh=null
+mainnet bounty #11 "Encrypt The Mempool! - Provide feedback " https://poidh.xyz/mainnet/bounty/11
+  ok  onChainId: index=11 poidh=11
+  ok  issuer: index=0xb476ee7d610dae7b23b671ebc7bd6112e9772969 poidh=0xb476ee7d610dae7b23b671ebc7bd6112e9772969
+  ok  createdAt: index=1781687291 poidh=1781687291
+  ok  pot ETH: index=3.0764 poidh=3.0764
+  ok  visible claims (10 onchain, 1 hidden by poidh): index=9 poidh=9
+  ok  winning claim id: index=null poidh=null
+mainnet bounty #17 "Deploy Shutter PEN on Ethereum Mainnet" https://poidh.xyz/mainnet/bounty/17
+  ok  onChainId: index=17 poidh=17
+  ok  issuer: index=0x71807df63ed3c7591391d21e47cd88058981ac62 poidh=0x71807df63ed3c7591391d21e47cd88058981ac62
+  ok  createdAt: index=1784632391 poidh=1784632391
+  ok  pot ETH: index=0.0245 poidh=0.0245
+  ok  visible claims (2 onchain, 0 hidden by poidh): index=2 poidh=2
+  ok  winning claim id: index=55 poidh=55
+mainnet bounty #54 "funding christmas cheer" https://poidh.xyz/mainnet/bounty/54
+  ok  onChainId: index=54 poidh=54
+  ok  issuer: index=0x07bd76c8f0a6d3c5b54780f30ebd5a612527b278 poidh=0x07bd76c8f0a6d3c5b54780f30ebd5a612527b278
+  ok  createdAt: index=1797204935 poidh=1797204935
+  ok  pot ETH: index=0.008 poidh=0.008
+  ok  visible claims (1 onchain, 0 hidden by poidh): index=1 poidh=1
+  ok  winning claim id: index=430 poidh=430
+mainnet bounty #56 "🍊 Help Juicebox get through Glamsterdam" https://poidh.xyz/mainnet/bounty/56
+  ok  onChainId: index=56 poidh=56
+  ok  issuer: index=0x823b92d6a4b2aed4b15675c7917c9f922ea8adad poidh=0x823b92d6a4b2aed4b15675c7917c9f922ea8adad
+  ok  createdAt: index=1797530699 poidh=1797530699
+  ok  pot ETH: index=0.118 poidh=0.118
+  ok  visible claims (0 onchain, 0 hidden by poidh): index=0 poidh=0
+  ok  winning claim id: index=null poidh=null
+
+72/72 field checks match

@@ -103,8 +103,9 @@ function bountyReceipt(it, opts) {
   const title = (it.title || 'Untitled bounty').trim() || 'Untitled bounty';
   const amt = o.amtKey ? it[o.amtKey] : it.amountEth;
   const meta = [CHAIN_NAMES[it.chain] || it.chain || '', it.createdAt ? fmtDate(it.createdAt) : ''].filter(Boolean).join(' · ');
+  const auto = it.status === 'cancelled' ? 'CANCELLED' : it.status === 'refunded' ? 'REFUNDED' : it.status === 'voting' ? 'VOTING' : '';
   return receiptRow(it.url, title, ethAmtHtml(amt), meta,
-    o.stamp ? statusStamp(o.stamp, o.stampCls || '') : '');
+    o.stamp ? statusStamp(o.stamp, o.stampCls || '') : auto ? statusStamp(auto, 'muted') : '');
 }
 
 function claimReceipt(it) {
@@ -127,16 +128,31 @@ function receiptList(items, fn) {
   return `<ul class="receipts">${items.map(fn).join('')}</ul>`;
 }
 
+/* short ETH for small fun tiles (receipts keep full precision) */
+function tileEth(x) {
+  const n = Number(x) || 0;
+  return n >= 1 ? Number(n.toFixed(2)) : Number(n.toPrecision(3));
+}
+
 /* ---------- months histogram ---------- */
 
-function monthsChart(months, busiest, onPaper) {
+const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function tiedMonths(months, busiest) {
+  const m = Array.isArray(months) ? months.map(Number) : [];
+  const top = busiest ? Number(busiest.count) : Math.max(0, ...m);
+  const names = m.map((c, i) => (c === top && top > 0 ? MONTH_LONG[i] : null)).filter(Boolean);
+  return names.length > 1 ? names.join(' & ') : (busiest && busiest.name) || names[0] || '';
+}
+
+function monthsChart(months, busiest, onPaper, noun = 'action') {
   const m = Array.isArray(months) && months.length === 12 ? months : Array(12).fill(0);
   const max = Math.max(1, ...m.map(Number));
   const busiestIdx = busiest && typeof busiest.month === 'number' ? busiest.month : m.indexOf(Math.max(...m.map(Number)));
+  const plural = noun === 'bounty' ? 'bounties' : `${noun}s`;
   const bars = m.map((c, i) => {
     const n = Number(c) || 0;
     const h = Math.max(3, Math.round((n / max) * 100));
-    const label = `${MONTH_SHORT[i]}: ${n} action${n === 1 ? '' : 's'}`;
+    const label = `${MONTH_SHORT[i]}: ${n} ${n === 1 ? noun : plural}`;
     const isBusiest = i === busiestIdx && n > 0;
     return `<div class="bar-col">
       <span class="count${isBusiest ? ' busiest-count' : ''}" aria-hidden="true">${n || ''}</span>
@@ -145,7 +161,7 @@ function monthsChart(months, busiest, onPaper) {
   }).join('');
   const labels = MONTH_SHORT.map((x) => `<span aria-hidden="true">${x[0]}</span>`).join('');
   return `<div>
-    <div class="months ${onPaper ? 'on-paper' : ''}" role="group" aria-label="Actions per month, January to December 2026">${bars}</div>
+    <div class="months ${onPaper ? 'on-paper' : ''}" role="group" aria-label="${esc(noun === 'bounty' ? 'Bounties created per month, January to December 2026' : 'Actions per month, January to December 2026')}">${bars}</div>
     <div class="months-labels">${labels}</div>
     <p class="visually-hidden">${esc(m.map((c, i) => `${MONTH_SHORT[i]} ${Number(c) || 0}`).join(', '))}</p>
   </div>`;
@@ -222,7 +238,8 @@ function mountStory(slides, whoLabel, onFinish) {
       </div>
       <div class="story-nav">
         <button type="button" data-dir="-1" aria-label="Previous slide">← prev</button>
-        <span class="story-hint">tap sides to move · hold to pause <span class="paused-tag" hidden>· paused</span></span>
+        <span class="story-hint">tap sides to move <span class="paused-tag" hidden>· paused</span></span>
+        <button type="button" class="story-pause" aria-pressed="false" data-no-nav>Pause</button>
         <button type="button" data-dir="1" aria-label="Next slide">next →</button>
       </div>
       ${sprockets('bottom')}
@@ -252,7 +269,18 @@ function mountStory(slides, whoLabel, onFinish) {
   let touchStartX = null;
   let touchStartY = null;
 
-  const isPaused = () => REDUCED || holdPaused || userPaused || document.hidden || finished;
+  let manualPaused = false;
+  const isPaused = () => REDUCED || holdPaused || userPaused || manualPaused || document.hidden || finished;
+  const pauseBtn = el.querySelector('.story-pause');
+  if (REDUCED && pauseBtn) pauseBtn.hidden = true;
+  pauseBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    manualPaused = !manualPaused;
+    pauseBtn.textContent = manualPaused ? 'Play' : 'Pause';
+    pauseBtn.setAttribute('aria-pressed', String(manualPaused));
+    lastTick = null;
+    renderProgress();
+  });
 
   function renderProgress() {
     segEls.forEach((seg, i) => {
@@ -321,6 +349,7 @@ function mountStory(slides, whoLabel, onFinish) {
     if (!isPaused()) {
       elapsed += dt;
       if (elapsed >= DURATION) {
+        if (idx >= slideEls.length - 1) { elapsed = DURATION; userPaused = true; renderProgress(); return; }
         next();
         if (finished) { raf = null; return; }
       } else {
@@ -533,7 +562,7 @@ function buildWrapSlides(w) {
         <div class="photo"><div class="slide-photo-pad">
           <div>
             <span class="kicker yellow">poidh Wrapped 2026</span>
-            <div class="slide-title" style="color:var(--paper)">${esc(name)}'s 2026, developed.</div>
+            <div class="slide-title" style="color:var(--paper)${name.length > 11 ? `;font-size:${name.length > 16 ? 26 : 32}px` : ''}">${esc(name)}'s 2026, developed.</div>
           </div>
           <div class="blank-frame">
             <div>
@@ -582,10 +611,10 @@ function buildWrapSlides(w) {
         <span class="kicker yellow">poidh Wrapped 2026</span>
         <div class="cover-row" style="margin-top:14px">
           <div style="min-width:0">
-            <div class="slide-title" style="color:var(--paper)">${esc(name)}'s 2026, developed.</div>
+            <div class="slide-title" style="color:var(--paper)${name.length > 11 ? `;font-size:${name.length > 16 ? 26 : 32}px` : ''}">${esc(name)}'s 2026, developed.</div>
             <p class="slide-sub" style="color:var(--paper2)">A year of pics or it didn't happen, now in print.</p>
           </div>
-          ${pfp ? `<div class="print pfp-print"><div class="photo"><img class="cover" src="/img?u=${encodeURIComponent(pfp)}" alt="Profile picture for ${esc(name)}" loading="eager" decoding="async" referrerpolicy="no-referrer"></div><div class="caption">${esc(personalityName || name)}</div></div>` : ''}
+          ${pfp ? `<div class="print pfp-print"><div class="photo"><img class="cover" src="/img?u=${encodeURIComponent(pfp)}" alt="Profile picture for ${esc(name)}" loading="eager" decoding="async" referrerpolicy="no-referrer"></div><div class="caption">${esc(name)}</div></div>` : ''}
         </div>
         ${coverStat}
       </div>
@@ -637,7 +666,7 @@ function buildWrapSlides(w) {
         <div data-no-nav>
           <span class="kicker yellow">Claims submitted</span>
           <div class="fraction" style="color:var(--paper)">${esc(w.claims.won)}<span class="den">/${esc(w.claims.submitted)}</span></div>
-          <p class="slide-sub" style="color:var(--paper2)">${esc(rate)}% win rate · ${esc(w.claims.pending || 0)} pending · ${esc(w.claims.notSelected || 0)} not selected</p>
+          <p class="slide-sub" style="color:var(--paper2)">${esc(rate)}% win rate · ${esc(w.claims.pending || 0)} pending · ${esc(w.claims.notSelected || 0)} not selected${w.claims.bountyCancelled ? ` · ${esc(w.claims.bountyCancelled)} on cancelled bounties` : ''}</p>
         </div>
         <div data-no-nav class="on-ink slide-sub">${wins.length ? receiptList(wins.slice(0, 4), claimReceipt) : '<p class="mono" style="font-size:13px;color:var(--paper2)">No wins yet. The next pic could be the one.</p>'}</div>`,
         w.claims.won > 0 ? 'proof, accepted. paid.' : 'pics submitted, verdict pending', true),
@@ -685,14 +714,37 @@ function buildWrapSlides(w) {
     });
   }
 
+  // 6b. Contact sheet: up to 6 winning proof pics (other than the best proof), each a receipt
+  const sheetWins = (w.claims.items || [])
+    .filter((c) => c.status === 'won' && safeUrl(c.img) && c.img !== (fun.bestProof && fun.bestProof.img))
+    .sort((a, b) => (Number(b.payoutEth) || 0) - (Number(a.payoutEth) || 0))
+    .slice(0, 6);
+  if (sheetWins.length >= 2) {
+    slides.push({
+      id: 'contact-sheet', label: 'Contact sheet',
+      html: slideShell('', `
+        <div>
+          <span class="kicker yellow">Contact sheet</span>
+          <h2 class="slide-title" style="color:var(--paper)">${sheetWins.length} more pics that got paid</h2>
+          <div class="contact-sheet" data-no-nav>
+            ${sheetWins.map((c, i) => `<a class="cs-frame" href="${esc(safeUrl(c.url) || '#')}" target="_blank" rel="noopener noreferrer" aria-label="${esc((c.title || c.bountyTitle || 'Winning proof') + ' on poidh')}">
+              <span class="csh-num">${String(i + 1).padStart(2, '0')}A</span>
+              <img src="/img?u=${encodeURIComponent(safeUrl(c.img))}" alt="${esc(c.title || 'Winning proof')}" loading="lazy" decoding="async" onerror="if(!this.dataset.retry){this.dataset.retry=1;const u=this.src;setTimeout(()=>{this.src=u+'&r=1'},1500)}else{this.closest('.cs-frame').classList.add('dead')}">
+              <span class="csh-cap">${esc(c.title || c.bountyTitle || '')}</span>
+            </a>`).join('')}
+          </div>
+        </div>`, 'proof sheet, 2026'),
+    });
+  }
+
   // 7. Fun stats
   const funTiles = [];
   if (fun.biggestBounty && fun.biggestBounty.item) {
-    funTiles.push({ vHtml: ethBigHtml(fun.biggestBounty.item.amountEth), l: 'biggest bounty', url: fun.biggestBounty.item.url, cls: 'yellow' });
+    funTiles.push({ vHtml: ethBigHtml(tileEth(fun.biggestBounty.item.amountEth)), l: 'biggest bounty', url: fun.biggestBounty.item.url, cls: 'yellow' });
   }
   const biggestWinItem = fun.biggestWin && (fun.biggestWin.item || fun.biggestWin);
   if (biggestWinItem) {
-    funTiles.push({ vHtml: ethBigHtml(biggestWinItem.payoutEth), l: 'biggest win', url: biggestWinItem.url, cls: 'red' });
+    funTiles.push({ vHtml: ethBigHtml(tileEth(biggestWinItem.payoutEth)), l: 'biggest win', url: biggestWinItem.url, cls: 'red' });
   }
   if (fun.busiestMonth && fun.busiestMonth.count > 0) {
     funTiles.push({ v: fun.busiestMonth.name || MONTH_SHORT[fun.busiestMonth.month] || '', l: `busiest month · ${fun.busiestMonth.count} actions`, cls: '' });
@@ -747,7 +799,7 @@ function buildWrapSlides(w) {
           <span class="kicker yellow">Frame by frame</span>
           <div class="slide-title" style="color:var(--paper)">Your year on the strip</div>
           <div style="color:var(--paper)">${monthsChart(months, fun.busiestMonth, false)}</div>
-          ${fun.busiestMonth ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest: <strong style="color:var(--yellow)">${esc(fun.busiestMonth.name || '')}</strong> with ${esc(fun.busiestMonth.count)} actions.</p>` : ''}
+          ${fun.busiestMonth ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest: <strong style="color:var(--yellow)">${esc(tiedMonths(months, fun.busiestMonth))}</strong> with ${esc(fun.busiestMonth.count)} actions${tiedMonths(months, fun.busiestMonth).includes(' & ') ? ' each' : ''}.</p>` : ''}
         </div>
         <p class="mono" style="font-size:12px;color:var(--paper2)">Creates, funds, claims and wins — counted per month, UTC.</p>`,
         'twelve frames of 2026'),
@@ -926,7 +978,7 @@ function buildAllSlides(a) {
         <div>
           <span class="kicker yellow">Frame by frame</span>
           <div class="slide-title" style="color:var(--paper)">2026 on the strip</div>
-          <div style="color:var(--paper)">${monthsChart(a.months, { month: busiest }, false)}</div>
+          <div style="color:var(--paper)">${monthsChart(a.months, { month: busiest }, false, 'bounty')}</div>
           ${a.busiestDay ? `<p class="slide-sub" style="color:var(--paper2);margin-top:14px">Busiest day: <strong style="color:var(--yellow)">${esc(a.busiestDay.date)}</strong> · ${esc(a.busiestDay.count)} actions.</p>` : ''}
         </div>
         <p class="mono" style="font-size:12px;color:var(--paper2)">Bounties created per month, all chains, UTC.</p>`,
@@ -1102,13 +1154,13 @@ function renderLanding(opts) {
           <p class="readonly-line">Read-only. No wallet connect, no signatures, ever.<br>
           <a href="${esc(BOUNTY_URL)}" target="_blank" rel="noopener noreferrer">built for poidh bounty #1592 ↗</a></p>
         </div>
-        <div class="print hero-print">
+        <a class="print hero-print" href="/all" aria-label="Open the all of poidh 2026 wrap">
           <div class="photo">
             <div class="develop-veil" aria-hidden="true"></div>
             <img class="cover" src="/og/all.png" width="1200" height="630" alt="All of poidh 2026 wrapped card showing the year's bounty totals" fetchpriority="high">
           </div>
           <div class="caption">all of poidh, 2026</div>
-        </div>
+        </a>
       </div>
 
       <div class="how">

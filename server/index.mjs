@@ -118,6 +118,7 @@ async function buildWrapFresh(address, ensName) {
   // Official per-wallet JSON from poidh.xyz; fall back to the onchain index alone if it is slow or down.
   const account = await Promise.race([accountData(address).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8_000))]);
   const wrap = buildWrap({ address, ens: ensName, account, states });
+  if (wrapCache.has(address)) wrapCache.delete(address);
   wrapCache.set(address, { at: Date.now(), wrap });
   while (wrapCache.size > 500) wrapCache.delete(wrapCache.keys().next().value);
   return wrap;
@@ -134,6 +135,7 @@ async function png(key, make) {
   if (!pngInflight.has(key)) {
     pngInflight.set(key, (async () => {
       const buf = await make();
+      if (pngCache.has(key)) pngCache.delete(key);
       pngCache.set(key, { buf, v: stateVersion, at: Date.now() });
       while (pngCache.size > 100) pngCache.delete(pngCache.keys().next().value);
       return buf;
@@ -291,7 +293,7 @@ async function fetchImage(url, depth = 0) {
   let r;
   for (let hop = 0; ; hop++) {
     await assertPublicUrl(cur);
-    r = await fetch(cur, { redirect: 'manual', signal: AbortSignal.timeout(9_000), headers: { accept: 'image/*,application/json', 'user-agent': 'poidh-wrapped/1.0' } });
+    r = await fetch(cur, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { accept: 'image/*,application/json', 'user-agent': 'poidh-wrapped/1.0' } });
     if (![301, 302, 303, 307, 308].includes(r.status)) break;
     const loc = r.headers.get('location');
     await r.body?.cancel().catch(() => {});

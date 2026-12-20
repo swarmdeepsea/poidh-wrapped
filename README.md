@@ -6,6 +6,10 @@
 
 ![poidh Wrapped 2026](shots/home-desktop.png)
 
+| Story (390px) | Share card |
+|---|---|
+| <img src="shots/wrap-kenny-mobile.png" width="260"> | <img src="shots/wrap-swiftbotlab-1200x630.png" width="480"> |
+
 > **Read-only. No wallet connection, no sign-up, no signatures, never asks for a seed phrase or private key.** The app reads public onchain events and poidh.xyz's public JSON. It sends no transactions and has no keys.
 
 ## What you get
@@ -14,7 +18,7 @@
   - bounties you created and funded
   - claims submitted and won
   - ETH put in and ETH earned
-  - your best proof pic
+  - your best proof pic, plus a contact sheet of your other winning proof photos
   - fun numbers: biggest bounty, busiest month, fastest acceptance, favourite chain, weekly streak, win streak, favourite kind of bounty
   - a 12-month film strip
   - your **poidh personality**
@@ -35,7 +39,9 @@ The app uses onchain PoidhV3 events as the ledger and poidh.xyz's public JSON as
 - `npm run index` scans `eth_getLogs` on Base, Arbitrum and Ethereum from each chain's first 2026 or v3 block. It then enriches the index from `poidh.xyz/<chain>/bounty/<id>/data` so banned claims are hidden, as on the site.
 - Each wrap also merges `poidh.xyz/account/<address>/data` for the profile, proof images and statuses, and cross-checks the counts.
 - "ETH earned" is the contract's net payout after poidh's 2.5% fee.
-- `npm run check` compares the index with poidh.xyz for sample bounties on each chain.
+- `npm run check` compares the index with poidh.xyz for sample bounties on each chain (latest run: 72/72 fields match).
+
+The 2026 totals: **867 bounties, 6,638 visible claims, 539 accepted, 16.06 ETH posted and 13.87 ETH paid to winners** across Base, Arbitrum and Ethereum.
 
 Full details, definitions and caveats are in **[METHOD.md](METHOD.md)**.
 

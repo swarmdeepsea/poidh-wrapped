@@ -16,7 +16,7 @@ Bounty: https://poidh.xyz/base/bounty/1592
 - [x] 3. Server (Hono) + satori/resvg cards: 1200x630, 1080x1080, 1200x800 (fc:miniapp needs 3:2), compare card; ENS via viem; /img proxy (IPFS gateways send CORP same-origin; claim URIs are NFT metadata JSON)
 - [x] 4. Frontend: Darkroom/proof-sheet story (Muse draft + Muse design pass + my fixes)
 - [x] 5. Repo + first deploy (Fly app poidh-wrapped, 1x shared-cpu-1x 256MB, auto stop/start)
-- [ ] 6. Verify, screenshots, final review
+- [x] 6. Verify, screenshots, final review. Also: ui-deslop pass (trailing arrows, em dashes, reading instructions removed); OpenBot Teammate first-user test led to: hero print links to /all, story fits short desktop screens, a Pause button, no auto-close on the last slide, CANCELLED stamps, "N on cancelled bounties", tied busiest months, no personality spoiler on the cover, and a new **contact sheet** slide of winning proof photos. `npm run check`: **72/72** after adding claim-offset fallbacks (mainnet's was never learned).
 
 ## Muse runs
 | # | Prompt summary | Model | Outcome |
@@ -27,7 +27,8 @@ Bounty: https://poidh.xyz/base/bounty/1592
 | 3 | Write lib/wrap.mjs: per-wallet wrap + all-poidh wrap from onchain index merged with poidh account JSON; fun stats, archetypes, title categories | muse-wonder-full-1.0 | Good, ran first time. 570 lines, careful wei/BigInt money rules, documented edge cases in muse/NOTES-wrap.md. I verified on live data (geesmike wallet, quiet wallet, global). |
 | 4 | Build the whole frontend (index.html, styles.css, app.js): story slides, receipts, share, quiet year, /all, compare, Farcaster SDK ready() | muse-wonder-full-1.0 | Good first draft (~1,300 lines) with the right art direction. Desktop looked strong; mobile had zero side padding, a squeezed pfp print, a blank best-proof slide and truncated receipts. |
 | 5 | Design + bug pass with 4 screenshots attached (--image): 12 numbered issues | muse-wonder-full-1.0 | Fixed 11/12 and found the real cause of the blank slide (slide removal desynced the progress segments). I fixed the rest: a flex rule squeezing the pfp, money tiles, share grid, and the image proxy for IPFS CORP + metadata JSON. |
-| 6 | Full repo review: money math, 2026 window, URL offsets, indexer idempotency, SSRF/XSS, memory | muse-wonder-full-1.0 | (running) |
+| 6 | Full repo review: money math, 2026 window, URL offsets, indexer idempotency, SSRF/XSS, memory | muse-wonder-full-1.0 | High value: 45 findings in muse/REVIEW.md, ~20 fixed directly, all verified by me with smoke tests. Fixes: a `$&` replacement injection in page(), /img SSRF (manual redirects + DNS private-IP check), streaming size caps, an ENS 500, claim double-count paths, the "biggest win" tile never rendering, and cache caps for 256MB. |
+| 7 | Final review with REAL outputs attached (live /api/all + 5 wallet wraps + npm run check output) to hunt wrong numbers | muse-wonder-full-1.0 | Verified every total reconciles: per-chain sums, payout + fee = gross at 2.5%, leaderboards = per-wallet wraps, ids/URLs. Fixed 3 bugs: cancelled-bounty claims were unbucketed (17/86 didn't add up), "Whale" was unreachable behind "First Timer", and months a11y used the wrong noun. Updated METHOD.md. muse/FINAL-REVIEW.md |
 
 ## Example wallets (real 2026 activity)
 - Prolific creator: `0x10fc964ef70c8467cd8c53e9ed9347422adf96a8` (@kenny): 213 bounties created in 2026, 1.47 ETH put in, 54 claims. https://poidh-wrapped.fly.dev/w/0x10fc964ef70c8467cd8c53e9ed9347422adf96a8
@@ -36,11 +37,18 @@ Bounty: https://poidh.xyz/base/bounty/1592
 - ENS demo: `vitalik.eth` funded 1 ETH into mainnet bounty #31.
 
 ## 2026 totals (index through Base 72811722 / Arbitrum 535004749 / Ethereum 26670155)
-| Chain | Bounties | Claims (pre-hide) | Accepted | ETH posted | ETH paid (net) |
+| Chain | Bounties | Claims visible (onchain) | Accepted | ETH posted | ETH paid (net) |
 |---|---|---|---|---|---|
-| Base | 639 | 5760 | 384 | 9.09 | 6.33 |
-| Arbitrum | 171 | 765 | 120 | 3.37 | 2.95 |
-| Ethereum | 57 | 432 | 35 | 14.67 | 4.59 |
-| All | 867 | 6957 | 539 | 27.13 | 13.87 (fees 0.356) |
+| Base | 639 | 5525 (5760 onchain) | 384 | 7.75 | 6.33 |
+| Arbitrum | 171 | 702 (765) | 120 | 3.10 | 2.95 |
+| Ethereum | 57 | 411 (432) | 35 | 5.20 | 4.59 |
+| All | 867 | 6638 (6957) | 539 | 16.06 | 13.87 (+0.356 fees) |
+
+Claims are those visible on poidh.xyz (it hides 319 banned/spam claims). ETH posted excludes 204 cancelled bounties (refunded). There are 1,657 unique wallets (224 creators, 1,446 claimers).
 
 ## Known gaps
+- Hidden-claim filtering uses a poidh.xyz /data snapshot, refreshed hourly for open bounties (120 per refresh, polite rate). A claim banned between refreshes still counts until the next pass.
+- Indexing runs to chain head with no reorg handling (fine at hourly cadence on L2s and mainnet).
+- poidh.xyz profile totals are gross and all-time, so they will differ from our net 2026 numbers by design.
+- Proof images load through our /img proxy (IPFS gateways send CORP same-origin). Large images (~600KB) load a beat later on the contact sheet.
+- No rate limiting on the API beyond caches and the serial poidh queue.
