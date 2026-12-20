@@ -1,0 +1,26 @@
+{
+  "name": "poidh-wrapped",
+  "version": "1.0.0",
+  "description": "poidh Wrapped 2026: a read-only year in review for any wallet on poidh.xyz",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "index": "node scripts/index.mjs",
+    "start": "node server/index.mjs",
+    "dev": "node --watch server/index.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@resvg/resvg-js": "^2.6.2",
+    "hono": "^5.0.3",
+    "satori": "^0.67.1",
+    "viem": "^2.58.14"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

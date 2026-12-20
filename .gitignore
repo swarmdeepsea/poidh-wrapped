@@ -1,0 +1,7 @@
+node_modules
+ref/
+.env
+*.log
+.cache/
+muse/run*.log
+muse/img/
